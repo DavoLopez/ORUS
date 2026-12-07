@@ -747,21 +747,19 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
             if (!productUrl || !productUrl.includes("canarias.worten.es")) return null;
             const proxies = [
                 `https://api.allorigins.win/raw?url=${encodeURIComponent(productUrl)}`,
-                `https://corsproxy.io/?${encodeURIComponent(productUrl)}`,
-                `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(productUrl)}`
+                `https://corsproxy.io/?${encodeURIComponent(productUrl)}`
             ];
 
             for (const proxyUrl of proxies) {
                 try {
                     const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 5000);
+                    const timer = setTimeout(() => controller.abort(), 2000);
                     const res = await fetch(proxyUrl, { signal: controller.signal });
                     clearTimeout(timer);
                     if (!res.ok) continue;
                     const html = await res.text();
                     if (!html || html.length < 800) continue;
 
-                    // 1. Extraer JSON-LD (Schema.org Product) del código fuente
                     const ldMatches = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
                     let ldProduct = null;
                     for (const m of ldMatches) {
@@ -776,7 +774,6 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
                         } catch (_) {}
                     }
 
-                    // 2. Extraer precio PVP Canarias del código fuente
                     const priceMeta = html.match(/property=["']product:price:amount["'][^>]*content=["']([\d.,]+)["']/i)
                         || html.match(/"finalPrice"\s*:\s*([\d.]+)/i)
                         || html.match(/"price"\s*:\s*["']?([\d.,]+)["']?/i);
@@ -796,9 +793,7 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
                         price: extractedPrice,
                         gtin: ldProduct?.gtin13 || ldProduct?.gtin || ldProduct?.sku || ""
                     };
-                } catch (_) {
-                    // Continuar con el siguiente proxy si este falla
-                }
+                } catch (_) {}
             }
             return null;
         }
@@ -845,47 +840,42 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
                     enfoque: "Potencia máxima en W, capacidad interior en litros, sistema de limpieza (pirólisis, aqualisis, vapor), niveles/zonas de potencia o temperaturas, funciones automáticas y seguridad."
                 };
             }
-            if (/AIRE ACONDICIONADO|SPLIT|CLIMATIZADOR|VENTILADOR|CALEFACTOR|DESHUMIDIFICADOR/.test(text)) {
-                return {
-                    perfil: "Climatización",
-                    enfoque: "Capacidad frigorífica/calorífica en frigorías y BTU/h (o potencia en W), metros cuadrados recomendados, eficiencia energética (SEER/SCOP), gas refrigerante, nivel sonoro mínimo en dB y control WiFi."
-                };
-            }
-            if (/PORTATIL|ORDENADOR|TABLET|MONITOR|SMARTPHONE|MOVIL|CONSOLA|PLAYSTATION|XBOX|NINTENDO/.test(text)) {
-                return {
-                    perfil: "Informática / Telefonía / Gaming",
-                    enfoque: "Procesador, memoria RAM, almacenamiento interno, tamaño y tasa de refresco de pantalla (Hz), autonomía de batería, conectividad y puntos fuertes de rendimiento."
-                };
-            }
-            if (/BARRA DE SONIDO|ALTAVOZ|AURICULAR|HOME CINEMA|MINICADENA/.test(text)) {
-                return {
-                    perfil: "Audio y Sonido",
-                    enfoque: "Potencia total RMS en W, configuración de canales (ej. 3.1.2), subwoofer inalámbrico, tecnologías de sonido (Dolby Atmos, DTS:X), conectividad (HDMI eARC, Bluetooth, WiFi) y autonomía si es portátil."
-                };
-            }
-
             return {
-                perfil: "Electrodoméstico / Tecnología",
-                enfoque: "Potencia en W, capacidad, eficiencia energética, tecnologías principales del fabricante, autonomía/consumo y beneficios prácticos clave para aconsejar al cliente en tienda."
+                perfil: "Electrónica y Hogar",
+                enfoque: "Especificaciones principales de rendimiento, capacidad, eficiencia energética, conectividad y ventajas prácticas para el usuario."
             };
         }
 
-        async function fetchWortenCatalogInfo(code, apiKey) {
+        async function fetchUnifiedWortenAndSpecs(code, apiKey) {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-            const prompt = `Eres EANBOT, el extractor oficial de fichas técnicas de Worten Canarias (canarias.worten.es).
-Paso 1: Busca el producto con código EAN o SKU "${code}" en Worten Canarias (site:canarias.worten.es).
-Paso 2: Extrae de la ficha resultante del producto en canarias.worten.es:
-- Nombre oficial completo del artículo.
-- URL exacta de la ficha del producto en canarias.worten.es (ej: https://www.canarias.worten.es/productos/...).
-- Precio PVP exacto en Canarias (NUNCA de península ni otras webs).
-- Código EAN-13 y SKU/SKUP interno.
+            const prompt = `Eres EANBOT, el asesor rápido de tienda de Worten Canarias (canarias.worten.es).
+Busca el producto con EAN o SKU "${code}" prioritariamente en site:canarias.worten.es y en la ficha oficial del fabricante.
+
+REGLAS ESTRICTAS:
+1. Extrae el nombre oficial completo, la URL exacta en canarias.worten.es (ej: https://www.canarias.worten.es/productos/...), el precio PVP exacto en Worten Canarias (NUNCA de península ni otras webs), el EAN-13 y el SKU interno.
+2. No inventes medidas ni pesos; si no constan con certeza, pon "No especificado".
+3. Adapta los "argumentosVenta" al tipo de electrodoméstico:
+   - Si es Televisor: pulgadas, resolución/píxeles (4K/8K), tecnología de panel (OLED/QLED/MiniLED/HDR), Smart TV, sonido, conexiones y prestaciones familiares.
+   - Si es Lavadora/Secadora: kg de capacidad, rpm, clase energética, programas destacados, motor y ruido dB.
+   - Si es Frigorífico/Congelador: capacidad en litros, No Frost, clase energética, zonas de conservación y dB.
+   - Si es Lavavajillas: cubiertos, 3ª bandeja, clase energética, litros por ciclo, programas y dB.
+   - Si es Aspirador: potencia succión (Pa/AW), batería/autonomía, depósito, filtro HEPA y accesorios.
+   - Otros electrodomésticos/tecnología: potencia/procesador, capacidad/pantalla, eficiencia, tecnologías clave y ventajas prácticas para el cliente.
 
 Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
-- nombre: Nombre oficial completo del artículo en canarias.worten.es.
-- productUrl: URL completa de la ficha en canarias.worten.es.
-- precio: Precio PVP exacto en Worten Canarias (si no figura, "Ver en ficha CAN").
-- ean: Código EAN-13 del producto.
-- sku: Código SKU / SKUP de Worten (ej. "${!/^\d{12,14}$/.test(code) ? code : ""}").`;
+{
+  "nombre": "Nombre oficial completo",
+  "productUrl": "URL completa en canarias.worten.es",
+  "precio": "PVP exacto en Canarias (ej. 549,00 €) o 'Ver en ficha CAN'",
+  "ean": "EAN-13",
+  "sku": "SKU interno",
+  "tipoElectrodomestico": "Ej: Televisor 4K / Lavadora / Frigorífico",
+  "peso": "Peso neto o 'No especificado'",
+  "alto": "Alto en cm o 'No especificado'",
+  "ancho": "Ancho en cm o 'No especificado'",
+  "profundidad": "Profundidad en cm o 'No especificado'",
+  "argumentosVenta": ["Punto clave 1", "Punto clave 2", "Punto clave 3", "Punto clave 4", "Punto clave 5"]
+}`;
 
             const res = await fetch(url, {
                 method: "POST",
@@ -893,22 +883,22 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
                 body: JSON.stringify({
                     contents: [{ parts: [{ text: prompt }] }],
                     tools: [{ google_search: {} }],
-                    generationConfig: { temperature: 0.0 }
+                    generationConfig: {
+                        temperature: 0.0,
+                        thinkingConfig: { thinkingBudget: 0 }
+                    }
                 })
             });
 
-            if (!res.ok) throw new Error("Error consultando catálogo Worten Canarias");
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
             const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-            const sources = groundingChunks
-                .map(c => c.web)
-                .filter(Boolean);
+            const sources = groundingChunks.map(c => c.web).filter(Boolean);
 
             const jsonMatch = text.match(/\{[\s\S]*\}/);
             const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : {};
 
-            // Priorizar siempre la URL real encontrada en los metadatos de grounding si pertenece a canarias.worten.es
             const canariasChunk = sources.find(s => (s.uri || "").includes("canarias.worten.es/productos/"))
                 || sources.find(s => (s.uri || "").includes("canarias.worten.es"));
             if (canariasChunk?.uri) {
@@ -918,46 +908,69 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
             return { parsed, sources };
         }
 
-        async function fetchTechnicalSpecsAndSalesPitch(code, productNameHint, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-            const queryTarget = productNameHint && !productNameHint.startsWith("Producto (")
-                ? `"${productNameHint}" (ref ${code})`
-                : `producto con EAN o SKU Worten "${code}"`;
+        function renderAnbotResults(data, sources = []) {
+            const loadingEl = document.getElementById('anbot-loading');
+            const resultsEl = document.getElementById('anbot-results');
+            const footerEl = document.getElementById('anbot-footer');
 
-            const profileRules = getApplianceProfileRules(productNameHint, code);
+            if (loadingEl) loadingEl.classList.add('hidden');
+            if (resultsEl) resultsEl.classList.remove('hidden');
+            if (footerEl) footerEl.classList.remove('hidden');
 
-            const prompt = `Busca en la ficha técnica de Worten Canarias y del fabricante las especificaciones reales de: ${queryTarget}.
-Tipo de electrodoméstico detectado: ${profileRules.perfil}.
+            document.getElementById('anbot-status').textContent = data.sourceMethod || "Worten Canarias";
+            document.getElementById('res-nombre').textContent = data.nombre || "-";
+            document.getElementById('res-precio').textContent = data.precio || "Ver en ficha CAN";
+            document.getElementById('res-ean').textContent = data.ean || "-";
+            document.getElementById('res-sku').textContent = data.sku || "-";
+            document.getElementById('res-peso').textContent = data.peso || "No especificado";
+            document.getElementById('res-alto').textContent = data.alto || "No especificado";
+            document.getElementById('res-ancho').textContent = data.ancho || "No especificado";
+            document.getElementById('res-profundidad').textContent = data.profundidad || "No especificado";
 
-REGLAS ESTRICTAS:
-- No inventes ningún dato ni medida. Si una dimensión o peso no consta en fuentes fiables, pon "No especificado".
-- Adapta los "argumentosVenta" específicamente a lo que un cliente pregunta al comprar un ${profileRules.perfil}:
-  Prioriza extraer: ${profileRules.enfoque}
+            const directLink = document.getElementById('res-direct-url');
+            const warrantiesLink = document.getElementById('btn-warranties-link');
+            if (data.productUrl) {
+                if (directLink) {
+                    directLink.href = data.productUrl;
+                    directLink.classList.remove('hidden');
+                }
+                if (warrantiesLink) {
+                    warrantiesLink.href = data.productUrl;
+                }
+            } else if (directLink) {
+                directLink.classList.add('hidden');
+            }
 
-Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
-1. nombreConfirmado: Nombre oficial completo del modelo.
-2. tipoElectrodomestico: Nombre corto del tipo de producto (ej: "Televisor 4K", "Lavadora", "Frigorífico Combi", "Aspirador Escoba").
-3. peso: Peso neto del producto sin embalaje (ej: "14,2 kg").
-4. alto: Altura del producto (con peana si es TV) en cm o mm (ej: "83,4 cm").
-5. ancho: Anchura del producto en cm o mm (ej: "144,6 cm").
-6. profundidad: Profundidad / fondo del producto en cm o mm (ej: "28,5 cm").
-7. argumentosVenta: Array de 5 puntos claros, concretos y útiles para asesorar al cliente en tienda, cubriendo los datos clave exigidos arriba para este tipo de electrodoméstico.`;
+            const profileBadge = document.getElementById('res-tech-profile');
+            if (profileBadge) {
+                if (data.tipoElectrodomestico) {
+                    profileBadge.textContent = data.tipoElectrodomestico;
+                    profileBadge.classList.remove('hidden');
+                } else {
+                    profileBadge.classList.add('hidden');
+                }
+            }
 
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    tools: [{ google_search: {} }],
-                    generationConfig: { temperature: 0.0 }
-                })
-            });
+            const highlightsList = document.getElementById('res-highlights');
+            if (highlightsList) {
+                const items = Array.isArray(data.argumentosVenta) && data.argumentosVenta.length > 0
+                    ? data.argumentosVenta
+                    : ["Consulta la ficha oficial en Worten Canarias para más detalles."];
+                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
+            }
 
-            if (!res.ok) return {};
-            const data = await res.json();
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-            const jsonMatch = text.match(/\{[\s\S]*\}/);
-            return jsonMatch ? JSON.parse(jsonMatch[0]) : {};
+            const sourcesEl = document.getElementById('res-sources');
+            if (sourcesEl) {
+                const validSources = (sources || []).filter(s => s.uri).slice(0, 2);
+                if (validSources.length > 0) {
+                    sourcesEl.innerHTML = "Fuentes: " + validSources.map(s =>
+                        `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">${s.title || "Web"}</a>`
+                    ).join(" • ");
+                    sourcesEl.classList.remove('hidden');
+                } else {
+                    sourcesEl.classList.add('hidden');
+                }
+            }
         }
 
         async function runEanbotAgent() {
@@ -968,10 +981,8 @@ Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
                 return;
             }
 
-            // Copiar automáticamente al portapapeles como primer paso
             copyTextSilently(code);
 
-            // Abrir modal
             const modal = document.getElementById('eanbot-modal');
             const loadingEl = document.getElementById('anbot-loading');
             const resultsEl = document.getElementById('anbot-results');
@@ -981,7 +992,6 @@ Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
             modal.classList.remove('hidden');
             modal.classList.add('flex');
 
-            // Si ya está en caché de sesión, respuesta instantánea (0 ms)
             if (eanbotCache.has(code)) {
                 const cached = eanbotCache.get(code);
                 lastAnbotData = cached.productData;
@@ -993,53 +1003,45 @@ Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
             loadingEl.classList.remove('hidden');
             resultsEl.classList.add('hidden');
             footerEl.classList.add('hidden');
-            document.getElementById('anbot-status').textContent = `Consultando Worten Canarias...`;
-            if (stepText) stepText.textContent = `Localizando ficha oficial de ${code} en canarias.worten.es...`;
+            document.getElementById('anbot-status').textContent = "Búsqueda rápida en curso...";
+            if (stepText) stepText.textContent = `Consultando Worten Canarias para ${code}...`;
 
             const apiKey = getActiveApiKey();
 
             try {
-                // Paso 1: Localizar ficha en canarias.worten.es (URL y PVP Canarias)
-                const wortenRes = await fetchWortenCatalogInfo(code, apiKey);
-                const wData = wortenRes.parsed || {};
-                const identifiedName = wData.nombre || "";
-                const targetUrl = wData.productUrl || `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
+                // Una única llamada unificada con thinkingBudget: 0 para máxima velocidad en móvil
+                const { parsed: uData, sources } = await fetchUnifiedWortenAndSpecs(code, apiKey);
+                const targetUrl = uData.productUrl || `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
 
-                // Paso 2 EN PARALELO para máxima velocidad:
-                // A) Lectura directa del PVP en el código fuente HTML de canarias.worten.es
-                // B) Extracción de dimensiones, peso y argumentos especializados del modelo
-                if (stepText) {
-                    const detectedProfile = getApplianceProfileRules(identifiedName, code).perfil;
-                    stepText.textContent = `Extrayendo PVP Canarias y ficha técnica (${detectedProfile})...`;
+                // Refuerzo rápido (máx 2s) sobre el código fuente si se obtuvo URL directa de producto
+                let directSourceData = null;
+                if (uData.productUrl && uData.productUrl.includes("canarias.worten.es/productos/")) {
+                    if (stepText) stepText.textContent = "Verificando PVP directo en ficha Canarias...";
+                    directSourceData = await fetchDirectWortenPageSource(uData.productUrl);
                 }
 
-                const [directSourceData, techSpecs] = await Promise.all([
-                    fetchDirectWortenPageSource(wData.productUrl),
-                    fetchTechnicalSpecsAndSalesPitch(code, identifiedName, apiKey)
-                ]);
-
-                const finalName = directSourceData?.name || identifiedName || techSpecs.nombreConfirmado || `Producto (${code})`;
-                const finalPrice = directSourceData?.price || wData.precio || "Ver en ficha CAN";
-                const finalProfile = techSpecs.tipoElectrodomestico || getApplianceProfileRules(finalName, code).perfil;
+                const finalName = directSourceData?.name || uData.nombre || `Producto (${code})`;
+                const finalPrice = directSourceData?.price || uData.precio || "Ver en ficha CAN";
+                const finalProfile = uData.tipoElectrodomestico || getApplianceProfileRules(finalName, code).perfil;
 
                 const productData = {
                     nombre: finalName,
                     precio: finalPrice,
-                    ean: directSourceData?.gtin || wData.ean || (/^\d{8,14}$/.test(code) ? code : "-"),
-                    sku: wData.sku || (!/^\d{8,14}$/.test(code) ? code : "-"),
-                    peso: techSpecs.peso || "No especificado",
-                    alto: techSpecs.alto || "No especificado",
-                    ancho: techSpecs.ancho || "No especificado",
-                    profundidad: techSpecs.profundidad || "No especificado",
+                    ean: directSourceData?.gtin || uData.ean || (/^\d{8,14}$/.test(code) ? code : "-"),
+                    sku: uData.sku || (!/^\d{8,14}$/.test(code) ? code : "-"),
+                    peso: uData.peso || "No especificado",
+                    alto: uData.alto || "No especificado",
+                    ancho: uData.ancho || "No especificado",
+                    profundidad: uData.profundidad || "No especificado",
                     tipoElectrodomestico: finalProfile,
-                    argumentosVenta: Array.isArray(techSpecs.argumentosVenta) ? techSpecs.argumentosVenta : [],
+                    argumentosVenta: Array.isArray(uData.argumentosVenta) ? uData.argumentosVenta : [],
                     productUrl: targetUrl,
                     sourceMethod: directSourceData ? "Código Fuente Worten CAN" : "Catálogo Worten Canarias"
                 };
 
                 lastAnbotData = productData;
-                eanbotCache.set(code, { productData, sources: wortenRes.sources });
-                renderAnbotResults(productData, wortenRes.sources);
+                eanbotCache.set(code, { productData, sources });
+                renderAnbotResults(productData, sources);
                 showToast(`Código ${code} copiado y ficha lista`, "success");
 
             } catch (error) {
