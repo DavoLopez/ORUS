@@ -143,7 +143,18 @@
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2">
             <div class="flex items-center justify-between px-1">
                 <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN o SKU</label>
-                <span id="format-badge" class="text-[11px] text-amber-400/90 font-mono hidden">EAN-13</span>
+                <div class="flex items-center gap-2">
+                    <button
+                        id="btn-voice-lang"
+                        type="button"
+                        onclick="toggleVoiceLang()"
+                        title="Cambiar idioma de dictado (Español / Inglés)"
+                        class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                    >
+                        VOZ: ES
+                    </button>
+                    <span id="format-badge" class="text-[11px] text-amber-400/90 font-mono hidden">EAN-13</span>
+                </div>
             </div>
 
             <div class="flex items-center gap-2">
@@ -154,6 +165,20 @@
                     placeholder="EAN o SKU manual..." 
                     class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
                 >
+
+                <!-- Botón Micrófono (Dictado por voz ES/EN) -->
+                <button 
+                    id="btn-mic" 
+                    onclick="toggleVoiceInput()" 
+                    title="Dictar EAN / SKU por voz (ES / EN)"
+                    aria-label="Dictar EAN / SKU por voz"
+                    class="w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700/80 cursor-pointer"
+                >
+                    <svg id="mic-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8"></path>
+                    </svg>
+                </button>
 
                 <!-- Botón Copiar -->
                 <button 
@@ -210,22 +235,35 @@
         let liveDetectedFormat = "";
         let lastFrameTime = 0;
         let availableCameras = [];
+        let voiceRecognition = null;
+        let isListening = false;
+        let shouldKeepListening = false;
+        let voiceLang = "es-ES";
+
+        function toggleVoiceLang() {
+            voiceLang = voiceLang === "es-ES" ? "en-US" : "es-ES";
+            const btn = document.getElementById('btn-voice-lang');
+            if (btn) {
+                btn.textContent = voiceLang === "es-ES" ? "VOZ: ES" : "VOZ: EN";
+            }
+            showToast(voiceLang === "es-ES" ? "Idioma de voz: Español" : "Voice language: English", "info");
+            if (isListening && voiceRecognition) {
+                voiceRecognition.stop();
+            }
+        }
 
         function playBeep() {
             try {
-                if (typeof Tone !== 'undefined') {
-                    if (Tone.context.state !== 'running') {
-                        Tone.start();
-                    }
+                if (typeof Tone !== "undefined") {
                     const synth = new Tone.Synth({
-                        oscillator: { type: 'sine' },
-                        envelope: { attack: 0.005, decay: 0.08, sustain: 0.01, release: 0.08 }
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.05 }
                     }).toDestination();
-                    synth.triggerAttackRelease('C6', '16n');
+                    synth.triggerAttackRelease("C6", "0.08");
                 }
             } catch (_) {}
             if (navigator.vibrate) {
-                navigator.vibrate(80);
+                navigator.vibrate(45);
             }
         }
 
@@ -233,91 +271,94 @@
             const badge = document.getElementById('status-badge');
             if (!badge) return;
             badge.textContent = text;
-            badge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full border " + (
-                state === "active" ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" :
-                state === "detected" ? "bg-amber-500/20 text-amber-300 border-amber-500/50" :
-                state === "error" ? "bg-rose-500/15 text-rose-300 border-rose-500/40" :
-                "bg-slate-800 text-slate-300 border-slate-700"
-            );
+            const styles = {
+                active: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30",
+                detected: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40",
+                error: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30",
+                neutral: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700"
+            };
+            badge.className = styles[state] || styles.neutral;
         }
 
-        function onScanSuccess(decodedText, decodedResult) {
-            const cleanCode = (decodedText || "").trim();
-            if (!cleanCode) return;
-            liveDetectedCode = cleanCode;
-            liveDetectedFormat = decodedResult?.result?.format?.formatName || (/^\d{8}$/.test(cleanCode) ? "EAN-8" : "EAN-13");
-            lastFrameTime = Date.now();
-
-            const captureBtn = document.getElementById('btn-capture');
-            if (captureBtn) {
-                captureBtn.classList.add('ring-4', 'ring-emerald-400/60', 'bg-emerald-400');
-                captureBtn.classList.remove('bg-amber-500');
-            }
-            updateStatusBadge(`Detectado: ${cleanCode}`, "detected");
+        function getBarcodeFormats() {
+            if (typeof Html5QrcodeSupportedFormats === "undefined") return undefined;
+            return [
+                Html5QrcodeSupportedFormats.EAN_13,
+                Html5QrcodeSupportedFormats.EAN_8,
+                Html5QrcodeSupportedFormats.UPC_A,
+                Html5QrcodeSupportedFormats.UPC_E,
+                Html5QrcodeSupportedFormats.CODE_128,
+                Html5QrcodeSupportedFormats.CODE_39,
+                Html5QrcodeSupportedFormats.ITF,
+                Html5QrcodeSupportedFormats.QR_CODE
+            ];
         }
 
-        async function startScanner(selectedCameraId = null) {
+        async function startScanner(preferredDeviceId = null) {
             const placeholder = document.getElementById('camera-placeholder');
             const placeholderTitle = document.getElementById('placeholder-title');
             const placeholderDesc = document.getElementById('placeholder-desc');
             const laser = document.getElementById('laser');
 
-            if (!window.isSecureContext && location.hostname !== 'localhost') {
-                updateStatusBadge("Requiere HTTPS", "error");
-                if (placeholderTitle) placeholderTitle.textContent = "Conexión no segura (HTTP)";
-                if (placeholderDesc) placeholderDesc.textContent = "Abre la app bajo HTTPS para usar la cámara o sube una foto.";
-                return;
-            }
-
             try {
+                if (typeof Html5Qrcode === "undefined") {
+                    throw new Error("Librería de escaneo no disponible");
+                }
+
                 if (html5QrCode && isScanning) {
-                    await html5QrCode.stop();
+                    try {
+                        await html5QrCode.stop();
+                    } catch (_) {}
                     isScanning = false;
                 }
+
                 if (!html5QrCode) {
                     html5QrCode = new Html5Qrcode("reader", {
-                        formatsToSupport: [
-                            Html5QrcodeSupportedFormats.EAN_13,
-                            Html5QrcodeSupportedFormats.EAN_8,
-                            Html5QrcodeSupportedFormats.UPC_A,
-                            Html5QrcodeSupportedFormats.UPC_E,
-                            Html5QrcodeSupportedFormats.CODE_128,
-                            Html5QrcodeSupportedFormats.CODE_39
-                        ],
-                        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+                        formatsToSupport: getBarcodeFormats(),
                         verbose: false
                     });
                 }
 
-                const devices = await Html5Qrcode.getCameras();
-                availableCameras = devices || [];
-
-                if (availableCameras.length > 1) {
-                    const selectorContainer = document.getElementById('camera-selector-container');
-                    const selectEl = document.getElementById('camera-select');
-                    if (selectorContainer && selectEl) {
-                        selectEl.innerHTML = availableCameras.map((cam, idx) =>
-                            `<option value="${cam.id}" ${cam.id === selectedCameraId ? 'selected' : ''}>${cam.label || `Cámara ${idx + 1}`}</option>`
-                        ).join('');
-                        selectorContainer.classList.remove('hidden');
-                    }
+                availableCameras = await Html5Qrcode.getCameras();
+                if (!availableCameras || availableCameras.length === 0) {
+                    throw new Error("No se detectó cámara en este dispositivo");
                 }
 
-                const cameraConfig = selectedCameraId
-                    ? { deviceId: { exact: selectedCameraId } }
-                    : { facingMode: "environment" };
+                const selectorContainer = document.getElementById('camera-selector-container');
+                const cameraSelect = document.getElementById('camera-select');
+                if (availableCameras.length > 1 && selectorContainer && cameraSelect) {
+                    selectorContainer.classList.remove('hidden');
+                    cameraSelect.innerHTML = availableCameras.map((cam, idx) => {
+                        const label = cam.label || `Cámara ${idx + 1}`;
+                        return `<option value="${cam.id}">${label}</option>`;
+                    }).join('');
+                }
+
+                let selectedId = preferredDeviceId;
+                if (!selectedId) {
+                    const backCam = availableCameras.find(c => /back|rear|trasera|environment/i.test(c.label));
+                    selectedId = backCam ? backCam.id : availableCameras[availableCameras.length - 1].id;
+                }
+                if (cameraSelect && selectedId) {
+                    cameraSelect.value = selectedId;
+                }
 
                 await html5QrCode.start(
-                    cameraConfig,
+                    selectedId,
                     {
-                        fps: 25,
+                        fps: 12,
                         qrbox: (viewfinderWidth, viewfinderHeight) => ({
-                            width: Math.floor(viewfinderWidth * 0.84),
-                            height: Math.floor(viewfinderHeight * 0.48)
+                            width: Math.min(Math.floor(viewfinderWidth * 0.85), 340),
+                            height: Math.min(Math.floor(viewfinderHeight * 0.55), 180)
                         }),
-                        aspectRatio: 1.45
+                        aspectRatio: 1.333334
                     },
-                    onScanSuccess,
+                    (decodedText, decodedResult) => {
+                        liveDetectedCode = decodedText.trim();
+                        liveDetectedFormat = decodedResult?.result?.format?.formatName || "EAN";
+                        lastFrameTime = Date.now();
+                        updateStatusBadge(`Detectado: ${liveDetectedCode}`, "detected");
+                    },
                     () => {}
                 );
 
@@ -327,92 +368,102 @@
                 updateStatusBadge("Cámara activa", "active");
             } catch (err) {
                 isScanning = false;
-                updateStatusBadge("Cámara en espera", "neutral");
-                if (placeholder) placeholder.classList.remove('hidden');
                 if (laser) laser.classList.add('hidden');
-                if (placeholderTitle) placeholderTitle.textContent = "Pulsa «Encender Cámara»";
-                if (placeholderDesc) placeholderDesc.textContent = "Tu navegador requiere un toque para activar la lente o puedes subir una foto.";
+                if (placeholder) placeholder.classList.remove('hidden');
+                if (placeholderTitle) placeholderTitle.textContent = "Cámara en espera";
+                if (placeholderDesc) placeholderDesc.textContent = "Pulsa 'Encender Cámara', sube una foto o usa el micrófono / teclado.";
+                updateStatusBadge("Listo", "neutral");
             }
         }
 
-        async function switchCamera() {
-            const selectEl = document.getElementById('camera-select');
-            if (selectEl && selectEl.value) {
-                await startScanner(selectEl.value);
+        function switchCamera() {
+            const cameraSelect = document.getElementById('camera-select');
+            if (cameraSelect && cameraSelect.value) {
+                startScanner(cameraSelect.value);
             }
         }
 
         function captureCurrentBarcode() {
-            if (liveDetectedCode && (Date.now() - lastFrameTime) < 3000) {
-                applyDetectedCode(liveDetectedCode, liveDetectedFormat || "EAN-13");
-                playBeep();
-                showToast(`EAN ${liveDetectedCode} capturado`, "success");
+            const isRecent = liveDetectedCode && (Date.now() - lastFrameTime < 2500);
+            if (!isRecent) {
+                showToast("Enfoca un código de barras dentro del recuadro", "info");
                 return;
             }
-            showToast("Apunta al código de barras hasta que se ilumine o sube una imagen", "error");
+            const input = document.getElementById('barcode-result');
+            if (input) {
+                input.value = liveDetectedCode;
+                handleManualEanInput(liveDetectedFormat);
+                playBeep();
+                showToast(`Código ${liveDetectedCode} capturado`, "success");
+            }
         }
 
         async function scanFromImageFile(event) {
-            const file = event?.target?.files?.[0];
+            const file = event.target?.files?.[0];
             if (!file) return;
 
-            showToast("Leyendo código de la imagen...", "info");
-
+            showToast("Analizando imagen...", "info");
             try {
-                const fileScanner = new Html5Qrcode("reader-file-temp", { verbose: false });
-                const decoded = await fileScanner.scanFile(file, false);
+                const fileScanner = new Html5Qrcode("reader-file-temp", {
+                    formatsToSupport: getBarcodeFormats(),
+                    verbose: false
+                });
+                const result = await fileScanner.scanFileV2(file, true);
                 await fileScanner.clear();
-                if (decoded && decoded.trim()) {
-                    applyDetectedCode(decoded.trim(), "IMAGEN EAN");
+
+                if (result && result.decodedText) {
+                    const input = document.getElementById('barcode-result');
+                    if (input) {
+                        input.value = result.decodedText.trim();
+                        handleManualEanInput(result.result?.format?.formatName || "IMAGEN");
+                    }
                     playBeep();
-                    showToast(`Código ${decoded.trim()} detectado`, "success");
+                    showToast(`Código leído: ${result.decodedText.trim()}`, "success");
                 } else {
-                    showToast("No se detectó ningún código de barras nítido en la foto", "error");
+                    showToast("No se detectó código de barras en la foto", "error");
                 }
             } catch (_) {
-                showToast("No se pudo leer el código de barras en esa imagen", "error");
+                showToast("No se pudo leer ningún código en la imagen", "error");
             } finally {
                 event.target.value = "";
             }
         }
 
-        function applyDetectedCode(code, formatLabel = "") {
-            const input = document.getElementById('barcode-result');
-            if (!input) return;
-            input.value = code.toUpperCase();
-            handleManualEanInput(formatLabel);
-        }
-
-        function handleManualEanInput(customFormat = "") {
+        function handleManualEanInput(detectedFormat = null) {
             const input = document.getElementById('barcode-result');
             const copyBtn = document.getElementById('btn-copy');
             const formatBadge = document.getElementById('format-badge');
             const wortenLink = document.getElementById('worten-link');
             const wortenSubtext = document.getElementById('worten-subtext');
+            if (!input) return;
 
-            const val = (input?.value || "").trim().toUpperCase();
-            const isValid = val.length >= 4;
+            const cleanVal = input.value.trim().toUpperCase();
 
-            if (isValid) {
-                copyBtn.disabled = false;
-                copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 shadow-lg shadow-emerald-500/20 cursor-pointer";
-
+            if (cleanVal.length > 0) {
+                if (copyBtn) {
+                    copyBtn.disabled = false;
+                    copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-lg shadow-emerald-600/20 cursor-pointer";
+                }
                 if (formatBadge) {
-                    const detectedType = customFormat || (/^\d{13}$/.test(val) ? "EAN-13" : /^\d{8}$/.test(val) ? "EAN-8" : /^\d{12,14}$/.test(val) ? "GTIN/UPC" : "SKU / REF");
-                    formatBadge.textContent = detectedType;
+                    const inferredFormat = detectedFormat || (
+                        cleanVal.length === 13 ? "EAN-13" :
+                        cleanVal.length === 8 ? "EAN-8" :
+                        cleanVal.length === 7 ? "SKU WORTEN" : "CÓDIGO"
+                    );
+                    formatBadge.textContent = inferredFormat;
                     formatBadge.classList.remove('hidden');
                 }
-
                 if (wortenLink) {
-                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(val)}`;
+                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(cleanVal)}`;
                 }
                 if (wortenSubtext) {
-                    wortenSubtext.textContent = `Buscar ${val} en Worten Canarias`;
+                    wortenSubtext.textContent = `Buscar "${cleanVal}" en tienda online`;
                 }
             } else {
-                copyBtn.disabled = true;
-                copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
-
+                if (copyBtn) {
+                    copyBtn.disabled = true;
+                    copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+                }
                 if (formatBadge) formatBadge.classList.add('hidden');
                 if (wortenLink) wortenLink.href = "https://www.canarias.worten.es/";
                 if (wortenSubtext) wortenSubtext.textContent = "Abrir catálogo oficial";
@@ -421,22 +472,187 @@
 
         function copyCode() {
             const input = document.getElementById('barcode-result');
-            const code = (input?.value || "").trim().toUpperCase();
+            const code = input ? input.value.trim() : "";
             if (!code) return;
 
-            const tempInput = document.createElement("textarea");
+            const tempInput = document.createElement('input');
             tempInput.value = code;
-            tempInput.style.position = "fixed";
-            tempInput.style.opacity = "0";
             document.body.appendChild(tempInput);
             tempInput.select();
+            tempInput.setSelectionRange(0, 99999);
             try {
-                document.execCommand("copy");
-                showToast(`Código ${code} copiado`, "success");
-            } catch (err) {
+                document.execCommand('copy');
+                playBeep();
+                showToast(`Copiado: ${code}`, "success");
+            } catch (_) {
                 showToast("No se pudo copiar el código", "error");
             }
             document.body.removeChild(tempInput);
+        }
+
+        // Convierte dictado en español o inglés (dígitos y palabras) a secuencia numérica limpia
+        function parseSpokenDigits(transcript) {
+            const normalized = transcript
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[-.,;:!?]/g, " ");
+
+            if (/\b(borrar|limpiar|clear|reset|delete)\b/.test(normalized)) {
+                return { action: "clear", digits: "" };
+            }
+
+            const wordMap = {
+                // Español
+                "cero": "0", "uno": "1", "una": "1", "dos": "2", "tres": "3",
+                "cuatro": "4", "cinco": "5", "seis": "6", "siete": "7", "ocho": "8", "nueve": "9",
+                // Inglés
+                "zero": "0", "oh": "0", "o": "0", "one": "1", "two": "2", "to": "2", "too": "2",
+                "three": "3", "four": "4", "for": "4", "five": "5", "six": "6",
+                "seven": "7", "eight": "8", "ate": "8", "nine": "9"
+            };
+
+            const tokens = normalized.split(/\s+/).filter(Boolean);
+            let result = "";
+            let repeatNext = 1;
+
+            for (const token of tokens) {
+                if (token === "doble" || token === "double") {
+                    repeatNext = 2;
+                    continue;
+                }
+                if (token === "triple") {
+                    repeatNext = 3;
+                    continue;
+                }
+                if (/^\d+$/.test(token)) {
+                    result += token.repeat(repeatNext);
+                    repeatNext = 1;
+                } else if (wordMap[token] !== undefined) {
+                    result += wordMap[token].repeat(repeatNext);
+                    repeatNext = 1;
+                } else {
+                    repeatNext = 1;
+                }
+            }
+
+            return { action: "append", digits: result };
+        }
+
+        function setMicButtonState(listening) {
+            isListening = listening;
+            const micBtn = document.getElementById('btn-mic');
+            if (!micBtn) return;
+
+            if (listening) {
+                micBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-rose-600 text-white ring-4 ring-rose-500/40 animate-pulse cursor-pointer";
+                updateStatusBadge("Escuchando voz...", "detected");
+            } else {
+                micBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700/80 cursor-pointer";
+                updateStatusBadge(isScanning ? "Cámara activa" : "Listo", isScanning ? "active" : "neutral");
+            }
+        }
+
+        async function toggleVoiceInput() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                showToast("Tu navegador no soporta dictado por voz (usa Chrome o Safari)", "error");
+                return;
+            }
+
+            if (isListening || shouldKeepListening) {
+                shouldKeepListening = false;
+                if (voiceRecognition) {
+                    try { voiceRecognition.stop(); } catch (_) {}
+                }
+                setMicButtonState(false);
+                return;
+            }
+
+            shouldKeepListening = true;
+            startVoiceRecognitionSession();
+        }
+
+        function startVoiceRecognitionSession() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition || !shouldKeepListening) return;
+
+            voiceRecognition = new SpeechRecognition();
+            voiceRecognition.lang = voiceLang;
+            voiceRecognition.continuous = false;
+            voiceRecognition.interimResults = false;
+            voiceRecognition.maxAlternatives = 3;
+
+            voiceRecognition.onstart = () => {
+                setMicButtonState(true);
+            };
+
+            voiceRecognition.onresult = (event) => {
+                const input = document.getElementById('barcode-result');
+                if (!input) return;
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    if (!event.results[i].isFinal) continue;
+                    // Evaluamos las alternativas para capturar la que mejor contenga dígitos
+                    let parsed = { action: "append", digits: "" };
+                    for (let alt = 0; alt < event.results[i].length; alt++) {
+                        const candidate = parseSpokenDigits(event.results[i][alt].transcript || "");
+                        if (candidate.action === "clear" || candidate.digits.length > parsed.digits.length) {
+                            parsed = candidate;
+                        }
+                    }
+
+                    if (parsed.action === "clear") {
+                        input.value = "";
+                        handleManualEanInput();
+                        showToast("Campo limpiado por voz", "info");
+                    } else if (parsed.digits) {
+                        input.value = (input.value + parsed.digits).slice(0, 18);
+                        handleManualEanInput("VOZ");
+                        playBeep();
+                    }
+                }
+            };
+
+            voiceRecognition.onerror = (event) => {
+                if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    shouldKeepListening = false;
+                    setMicButtonState(false);
+                    const inIframe = window.self !== window.top;
+                    showToast(
+                        inIframe
+                            ? "El entorno de vista previa bloquea el micro; pruébalo en GitHub Pages"
+                            : "Permiso de micrófono bloqueado. Actívalo en el candado de la URL",
+                        "error"
+                    );
+                    return;
+                }
+                if (event.error === "no-speech" || event.error === "aborted") {
+                    return;
+                }
+                shouldKeepListening = false;
+                setMicButtonState(false);
+                showToast(`Error de voz (${event.error})`, "error");
+            };
+
+            voiceRecognition.onend = () => {
+                if (shouldKeepListening) {
+                    setTimeout(() => {
+                        if (shouldKeepListening) startVoiceRecognitionSession();
+                    }, 180);
+                } else {
+                    setMicButtonState(false);
+                }
+            };
+
+            try {
+                voiceRecognition.start();
+                showToast(voiceLang === "es-ES" ? "Escuchando números (ES)..." : "Listening digits (EN)...", "info");
+            } catch (err) {
+                shouldKeepListening = false;
+                setMicButtonState(false);
+                showToast("No se pudo iniciar el micrófono", "error");
+            }
         }
 
         function showToast(msg, type = "success") {
