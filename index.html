@@ -76,9 +76,16 @@
                     <p class="text-[11px] text-slate-400 mt-1">Visión EAN • Worten Canarias</p>
                 </div>
             </div>
-            <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                Iniciando...
-            </span>
+            <div class="flex items-center gap-2">
+                <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    Iniciando...
+                </span>
+                <button onclick="openApiKeyModal()" title="Configurar API Key para GitHub" aria-label="Configurar API Key" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-amber-400 flex items-center justify-center transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
+                    </svg>
+                </button>
+            </div>
         </div>
     </header>
 
@@ -353,6 +360,24 @@
         </div>
     </div>
 
+    <!-- Modal Seguro para API Key en GitHub Pages -->
+    <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/90 rounded-3xl max-w-sm w-full shadow-2xl overflow-hidden animate-modal p-5 flex flex-col gap-3.5">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">API Key de Gemini (GitHub)</h3>
+                <button onclick="closeApiKeyModal()" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-xs">✕</button>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+                Para que EANBOT funcione al abrirlo desde GitHub Pages, pega aquí tu API Key de <span class="text-slate-200 font-medium">Google AI Studio</span> (empieza por <code class="text-amber-400">AIzaSy...</code>). Se guarda solo en este dispositivo.
+            </p>
+            <input type="password" id="custom-apikey-input" placeholder="AIzaSy..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-emerald-400 font-mono focus:outline-none focus:border-amber-500">
+            <div class="flex gap-2">
+                <button onclick="saveCustomApiKey()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all">Guardar en dispositivo</button>
+                <button onclick="clearCustomApiKey()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-all">Borrar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Notificación Toast Flotante -->
     <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-white px-5 py-3 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-semibold opacity-0 pointer-events-none transition-all duration-300 z-50 translate-y-4">
         <span id="toast-icon" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
@@ -368,6 +393,47 @@
         let availableCameras = [];
         let lastAnbotData = null;
         const eanbotCache = new Map();
+
+        function getActiveApiKey() {
+            const apiKey = "";
+            return apiKey || (localStorage.getItem('orus_gemini_api_key') || "").trim();
+        }
+
+        function openApiKeyModal() {
+            const modal = document.getElementById('apikey-modal');
+            const input = document.getElementById('custom-apikey-input');
+            if (input) input.value = localStorage.getItem('orus_gemini_api_key') || "";
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeApiKeyModal() {
+            const modal = document.getElementById('apikey-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function saveCustomApiKey() {
+            const val = (document.getElementById('custom-apikey-input')?.value || "").trim();
+            if (!val) {
+                showToast("Introduce una API Key válida", "error");
+                return;
+            }
+            localStorage.setItem('orus_gemini_api_key', val);
+            closeApiKeyModal();
+            showToast("API Key guardada en este dispositivo", "success");
+        }
+
+        function clearCustomApiKey() {
+            localStorage.removeItem('orus_gemini_api_key');
+            const input = document.getElementById('custom-apikey-input');
+            if (input) input.value = "";
+            showToast("API Key eliminada", "info");
+        }
 
         // ==========================================
         // CONTROL DE CÁMARA, ESCÁNER Y VISIÓN IA
@@ -505,7 +571,7 @@
         }
 
         async function extractDigitsWithGeminiVision(base64Image, mimeType = "image/jpeg") {
-            const apiKey = "";
+            const apiKey = getActiveApiKey();
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
             const prompt = `Observa esta imagen de un producto o etiqueta de tienda.
 Extrae ÚNICAMENTE el número de código de barras (EAN-13, EAN-8 o UPC, normalmente de 8 a 14 dígitos impresos debajo de las barras) o la referencia SKU visible.
@@ -930,7 +996,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
             document.getElementById('anbot-status').textContent = `Consultando Worten Canarias...`;
             if (stepText) stepText.textContent = `Localizando ficha oficial de ${code} en canarias.worten.es...`;
 
-            const apiKey = "";
+            const apiKey = getActiveApiKey();
 
             try {
                 // Paso 1: Localizar ficha en canarias.worten.es (URL y PVP Canarias)
@@ -994,65 +1060,10 @@ Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
                 };
                 lastAnbotData = fallbackData;
                 renderAnbotResults(fallbackData, []);
-                showToast("No se pudo conectar con el servicio de búsqueda", "error");
-            }
-        }
-
-        function renderAnbotResults(productData, sources = []) {
-            document.getElementById('anbot-loading').classList.add('hidden');
-            document.getElementById('anbot-results').classList.remove('hidden');
-            document.getElementById('anbot-footer').classList.remove('hidden');
-            document.getElementById('anbot-status').textContent = productData.sourceMethod || 'Worten Canarias';
-
-            document.getElementById('res-nombre').textContent = productData.nombre || "Producto no encontrado";
-            document.getElementById('res-precio').textContent = productData.precio || "Ver en ficha CAN";
-            document.getElementById('res-ean').textContent = productData.ean || "-";
-            document.getElementById('res-sku').textContent = productData.sku || "-";
-            document.getElementById('res-peso').textContent = productData.peso || "-";
-            document.getElementById('res-alto').textContent = productData.alto || "-";
-            document.getElementById('res-ancho').textContent = productData.ancho || "-";
-            document.getElementById('res-profundidad').textContent = productData.profundidad || "-";
-
-            const targetProductUrl = (productData.productUrl && productData.productUrl.startsWith('http'))
-                ? productData.productUrl
-                : `https://www.canarias.worten.es/search?query=${encodeURIComponent(productData.sku !== '-' ? productData.sku : productData.ean)}`;
-
-            const warrantiesBtn = document.getElementById('btn-warranties-link');
-            if (warrantiesBtn) {
-                warrantiesBtn.href = targetProductUrl;
-            }
-
-            const techProfileBadge = document.getElementById('res-tech-profile');
-            if (techProfileBadge) {
-                if (productData.tipoElectrodomestico) {
-                    techProfileBadge.textContent = productData.tipoElectrodomestico;
-                    techProfileBadge.classList.remove('hidden');
+                if (!apiKey && !window.location.hostname.includes('googleusercontent') && !window.location.hostname.includes('localhost')) {
+                    showToast("Falta API Key: pulsa el icono de llave arriba a la derecha", "error");
                 } else {
-                    techProfileBadge.classList.add('hidden');
-                }
-            }
-
-            const highlightsList = document.getElementById('res-highlights');
-            if (highlightsList) {
-                const items = Array.isArray(productData.argumentosVenta) && productData.argumentosVenta.length > 0
-                    ? productData.argumentosVenta
-                    : ["No se encontraron especificaciones técnicas destacadas adicionales."];
-                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
-            }
-
-            const directUrlEl = document.getElementById('res-direct-url');
-            if (directUrlEl) {
-                directUrlEl.href = targetProductUrl;
-                directUrlEl.classList.remove('hidden');
-            }
-
-            const sourcesEl = document.getElementById('res-sources');
-            if (sourcesEl) {
-                if (sources && sources.length > 0) {
-                    sourcesEl.textContent = "Fuentes verificadas: " + sources.slice(0, 3).map(s => s.title || s.uri).join(' • ');
-                    sourcesEl.classList.remove('hidden');
-                } else {
-                    sourcesEl.classList.add('hidden');
+                    showToast("No se pudo conectar con el servicio de búsqueda", "error");
                 }
             }
         }
