@@ -368,9 +368,9 @@
                 <button onclick="closeApiKeyModal()" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-xs">✕</button>
             </div>
             <p class="text-xs text-slate-400 leading-relaxed">
-                Para que EANBOT funcione al abrirlo desde GitHub Pages, pega aquí tu API Key de <span class="text-slate-200 font-medium">Google AI Studio</span> (empieza por <code class="text-amber-400">AIzaSy...</code>). Se guarda solo en este dispositivo.
+                Para que EANBOT funcione al abrirlo desde GitHub Pages, crea una clave gratuita en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-amber-400 underline font-semibold">Google AI Studio</a> (empieza por <code class="text-emerald-400">AIza...</code> o <code class="text-emerald-400">AQ....</code>) y pégala aquí. Se guarda solo en tu móvil/PC.
             </p>
-            <input type="password" id="custom-apikey-input" placeholder="AIzaSy..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-emerald-400 font-mono focus:outline-none focus:border-amber-500">
+            <input type="password" id="custom-apikey-input" placeholder="AIzaSy... o AQ...." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-emerald-400 font-mono focus:outline-none focus:border-amber-500">
             <div class="flex gap-2">
                 <button onclick="saveCustomApiKey()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all">Guardar en dispositivo</button>
                 <button onclick="clearCustomApiKey()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-all">Borrar</button>
@@ -394,9 +394,31 @@
         let lastAnbotData = null;
         const eanbotCache = new Map();
 
+        function isInPreviewSandbox() {
+            const h = window.location.hostname || "";
+            return h.includes("googleusercontent") || h.includes("webcontainer") || h === "localhost" || h === "";
+        }
+
         function getActiveApiKey() {
             const apiKey = "";
-            return apiKey || (localStorage.getItem('orus_gemini_api_key') || "").trim();
+            if (apiKey) return apiKey;
+            const saved = (localStorage.getItem('orus_gemini_api_key') || "").trim();
+            // Aceptar tanto claves clásicas AIza... como las nuevas claves AQ.... de Google AI Studio
+            if (saved && (saved.startsWith("AIza") || saved.startsWith("AQ."))) {
+                return saved;
+            }
+            if (saved) {
+                localStorage.removeItem('orus_gemini_api_key');
+            }
+            return "";
+        }
+
+        function buildGeminiHeaders(apiKey) {
+            const headers = { "Content-Type": "application/json" };
+            if (apiKey) {
+                headers["x-goog-api-key"] = apiKey;
+            }
+            return headers;
         }
 
         function openApiKeyModal() {
@@ -419,8 +441,8 @@
 
         function saveCustomApiKey() {
             const val = (document.getElementById('custom-apikey-input')?.value || "").trim();
-            if (!val) {
-                showToast("Introduce una API Key válida", "error");
+            if (!val || (!val.startsWith("AIza") && !val.startsWith("AQ."))) {
+                showToast("La clave debe empezar por AIza... o AQ.... (créala en Google AI Studio)", "error");
                 return;
             }
             localStorage.setItem('orus_gemini_api_key', val);
@@ -572,14 +594,14 @@
 
         async function extractDigitsWithGeminiVision(base64Image, mimeType = "image/jpeg") {
             const apiKey = getActiveApiKey();
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
             const prompt = `Observa esta imagen de un producto o etiqueta de tienda.
 Extrae ÚNICAMENTE el número de código de barras (EAN-13, EAN-8 o UPC, normalmente de 8 a 14 dígitos impresos debajo de las barras) o la referencia SKU visible.
 Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si no hay ningún código legible, responde "NONE".`;
 
             const res = await fetch(url, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: buildGeminiHeaders(apiKey),
                 body: JSON.stringify({
                     contents: [{
                         parts: [
@@ -847,9 +869,9 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
         }
 
         async function fetchUnifiedWortenAndSpecs(code, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-            const prompt = `Eres EANBOT, el asesor rápido de tienda de Worten Canarias (canarias.worten.es).
-Busca el producto con EAN o SKU "${code}" prioritariamente en site:canarias.worten.es y en la ficha oficial del fabricante.
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const prompt = `Eres EANBOT, el asesor de tienda de Worten Canarias (canarias.worten.es).
+Busca el producto con EAN o SKU "${code}" en site:canarias.worten.es y en la ficha oficial del fabricante.
 
 REGLAS ESTRICTAS:
 1. Extrae el nombre oficial completo, la URL exacta en canarias.worten.es (ej: https://www.canarias.worten.es/productos/...), el precio PVP exacto en Worten Canarias (NUNCA de península ni otras webs), el EAN-13 y el SKU interno.
@@ -862,7 +884,7 @@ REGLAS ESTRICTAS:
    - Si es Aspirador: potencia succión (Pa/AW), batería/autonomía, depósito, filtro HEPA y accesorios.
    - Otros electrodomésticos/tecnología: potencia/procesador, capacidad/pantalla, eficiencia, tecnologías clave y ventajas prácticas para el cliente.
 
-Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
+Responde EXCLUSIVAMENTE con un JSON válido con esta estructura:
 {
   "nombre": "Nombre oficial completo",
   "productUrl": "URL completa en canarias.worten.es",
@@ -879,7 +901,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
 
             const res = await fetch(url, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: buildGeminiHeaders(apiKey),
                 body: JSON.stringify({
                     contents: [{ parts: [{ text: prompt }] }],
                     tools: [{ google_search: {} }],
@@ -895,12 +917,29 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
             }
             const data = await res.json();
             const parts = data?.candidates?.[0]?.content?.parts || [];
-            const text = parts.map(p => p.text || "").join("\n") || "{}";
+            const text = parts.map(p => p.text || "").join("\n").trim();
             const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
             const sources = groundingChunks.map(c => c.web).filter(Boolean);
 
-            const jsonMatch = text.match(/\{[\s\S]*\}/);
-            const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : {};
+            let parsed = {};
+            const cleanedText = text.replace(/```json/gi, "").replace(/```/g, "").trim();
+            const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+                try {
+                    parsed = JSON.parse(jsonMatch[0]);
+                } catch (_) {
+                    // Si el modelo incluyó texto libre en lugar de JSON estricto, lo aprovechamos
+                    parsed = {
+                        nombre: sources[0]?.title?.replace(/\s*[-|].*$/, "") || `Artículo ${code}`,
+                        argumentosVenta: cleanedText.split(/\n+/).map(l => l.replace(/^[-*•]\s*/, "").trim()).filter(Boolean).slice(0, 5)
+                    };
+                }
+            } else if (cleanedText) {
+                parsed = {
+                    nombre: sources[0]?.title?.replace(/\s*[-|].*$/, "") || `Artículo ${code}`,
+                    argumentosVenta: cleanedText.split(/\n+/).map(l => l.replace(/^[-*•]\s*/, "").trim()).filter(Boolean).slice(0, 5)
+                };
+            }
 
             const canariasChunk = sources.find(s => (s.uri || "").includes("canarias.worten.es/productos/"))
                 || sources.find(s => (s.uri || "").includes("canarias.worten.es"));
@@ -911,68 +950,45 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
             return { parsed, sources };
         }
 
-        function renderAnbotResults(data, sources = []) {
-            const loadingEl = document.getElementById('anbot-loading');
-            const resultsEl = document.getElementById('anbot-results');
-            const footerEl = document.getElementById('anbot-footer');
+        /**
+         * Respaldo público gratuito sin API Key (OpenEAN / UPCitemdb) por si el usuario
+         * aún no ha configurado su clave AIzaSy... en GitHub Pages.
+         */
+        async function fetchPublicBarcodeFallback(code) {
+            if (!/^\d{8,14}$/.test(code)) return null;
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 3500);
+                const res = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(code)}`, {
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (!res.ok) return null;
+                const json = await res.json();
+                const item = json?.items?.[0];
+                if (!item || !item.title) return null;
 
-            if (loadingEl) loadingEl.classList.add('hidden');
-            if (resultsEl) resultsEl.classList.remove('hidden');
-            if (footerEl) footerEl.classList.remove('hidden');
-
-            document.getElementById('anbot-status').textContent = data.sourceMethod || "Worten Canarias";
-            document.getElementById('res-nombre').textContent = data.nombre || "-";
-            document.getElementById('res-precio').textContent = data.precio || "Ver en ficha CAN";
-            document.getElementById('res-ean').textContent = data.ean || "-";
-            document.getElementById('res-sku').textContent = data.sku || "-";
-            document.getElementById('res-peso').textContent = data.peso || "No especificado";
-            document.getElementById('res-alto').textContent = data.alto || "No especificado";
-            document.getElementById('res-ancho').textContent = data.ancho || "No especificado";
-            document.getElementById('res-profundidad').textContent = data.profundidad || "No especificado";
-
-            const directLink = document.getElementById('res-direct-url');
-            const warrantiesLink = document.getElementById('btn-warranties-link');
-            if (data.productUrl) {
-                if (directLink) {
-                    directLink.href = data.productUrl;
-                    directLink.classList.remove('hidden');
-                }
-                if (warrantiesLink) {
-                    warrantiesLink.href = data.productUrl;
-                }
-            } else if (directLink) {
-                directLink.classList.add('hidden');
-            }
-
-            const profileBadge = document.getElementById('res-tech-profile');
-            if (profileBadge) {
-                if (data.tipoElectrodomestico) {
-                    profileBadge.textContent = data.tipoElectrodomestico;
-                    profileBadge.classList.remove('hidden');
-                } else {
-                    profileBadge.classList.add('hidden');
-                }
-            }
-
-            const highlightsList = document.getElementById('res-highlights');
-            if (highlightsList) {
-                const items = Array.isArray(data.argumentosVenta) && data.argumentosVenta.length > 0
-                    ? data.argumentosVenta
-                    : ["Consulta la ficha oficial en Worten Canarias para más detalles."];
-                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
-            }
-
-            const sourcesEl = document.getElementById('res-sources');
-            if (sourcesEl) {
-                const validSources = (sources || []).filter(s => s.uri).slice(0, 2);
-                if (validSources.length > 0) {
-                    sourcesEl.innerHTML = "Fuentes: " + validSources.map(s =>
-                        `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">${s.title || "Web"}</a>`
-                    ).join(" • ");
-                    sourcesEl.classList.remove('hidden');
-                } else {
-                    sourcesEl.classList.add('hidden');
-                }
+                return {
+                    nombre: item.title,
+                    precio: "Ver en ficha CAN",
+                    ean: code,
+                    sku: "-",
+                    peso: item.weight || "No especificado",
+                    alto: item.dimension || "No especificado",
+                    ancho: "No especificado",
+                    profundidad: "No especificado",
+                    tipoElectrodomestico: getApplianceProfileRules(item.title, code).perfil,
+                    argumentosVenta: [
+                        item.brand ? `Marca: ${item.brand}` : null,
+                        item.model ? `Modelo: ${item.model}` : null,
+                        item.description ? item.description.slice(0, 180) : null,
+                        "Pulsa 'Consultar Garantías Extendidas' para abrir la búsqueda directa en Worten Canarias."
+                    ].filter(Boolean),
+                    productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
+                    sourceMethod: "Catálogo Global EAN (Sin API Key)"
+                };
+            } catch (_) {
+                return null;
             }
         }
 
@@ -1011,8 +1027,21 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
 
             const apiKey = getActiveApiKey();
 
+            // Si estamos en GitHub (fuera del sandbox) y no hay clave AIzaSy..., usar respaldo público y avisar
+            if (!apiKey && !isInPreviewSandbox()) {
+                if (stepText) stepText.textContent = "Buscando en base pública EAN (configura tu API Key para Worten CAN)...";
+                const publicData = await fetchPublicBarcodeFallback(code);
+                if (publicData) {
+                    lastAnbotData = publicData;
+                    renderAnbotResults(publicData, []);
+                    showToast("Datos básicos cargados. Configura tu API Key (🔑) para precios Worten CAN", "info");
+                    return;
+                }
+                openApiKeyModal();
+            }
+
             try {
-                // Una única llamada unificada con thinkingBudget: 0 para máxima velocidad en móvil
+                // Una única llamada unificada para máxima velocidad en móvil
                 const { parsed: uData, sources } = await fetchUnifiedWortenAndSpecs(code, apiKey);
                 const targetUrl = uData.productUrl || `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
 
@@ -1049,6 +1078,15 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
 
             } catch (error) {
                 console.error("Error en EANBOT:", error);
+                // Intentar respaldo público antes de rendirse
+                const publicFallback = await fetchPublicBarcodeFallback(code);
+                if (publicFallback) {
+                    lastAnbotData = publicFallback;
+                    renderAnbotResults(publicFallback, []);
+                    showToast("Ficha básica recuperada desde base EAN", "info");
+                    return;
+                }
+
                 const errDetail = error?.message ? ` (${error.message.slice(0, 90)})` : "";
                 const fallbackData = {
                     nombre: `Referencia ${code}`,
@@ -1060,16 +1098,83 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
                     ancho: "-",
                     profundidad: "-",
                     tipoElectrodomestico: "",
-                    argumentosVenta: [`No se pudo completar la consulta automática${errDetail}. Pulsa 'Consultar Garantías Extendidas' o 'Abrir ficha Worten' para verlo directamente en la web oficial.`],
+                    argumentosVenta: [`No se pudo completar la consulta automática${errDetail}. Si estás en GitHub Pages, pulsa el icono de llave (🔑) arriba a la derecha y pega tu clave gratuita de Google AI Studio (empieza por AIzaSy...).`],
                     productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
                     sourceMethod: "Consulta manual requerida"
                 };
                 lastAnbotData = fallbackData;
                 renderAnbotResults(fallbackData, []);
-                if (!apiKey && !window.location.hostname.includes('googleusercontent') && !window.location.hostname.includes('localhost')) {
-                    showToast("Falta API Key: pulsa el icono de llave arriba a la derecha", "error");
+                if (!apiKey && !isInPreviewSandbox()) {
+                    showToast("Falta API Key válida: pulsa el icono 🔑 arriba", "error");
                 } else {
                     showToast("No se pudo conectar con el servicio de búsqueda", "error");
+                }
+            }
+        }
+
+        function renderAnbotResults(data, sources = []) {
+            const loadingEl = document.getElementById('anbot-loading');
+            const resultsEl = document.getElementById('anbot-results');
+            const footerEl = document.getElementById('anbot-footer');
+            const statusEl = document.getElementById('anbot-status');
+
+            if (loadingEl) loadingEl.classList.add('hidden');
+            if (resultsEl) resultsEl.classList.remove('hidden');
+            if (footerEl) footerEl.classList.remove('hidden');
+            if (statusEl) statusEl.textContent = data.sourceMethod || "Worten Canarias";
+
+            document.getElementById('res-nombre').textContent = data.nombre || "-";
+            document.getElementById('res-precio').textContent = data.precio || "Ver en ficha CAN";
+            document.getElementById('res-ean').textContent = data.ean || "-";
+            document.getElementById('res-sku').textContent = data.sku || "-";
+            document.getElementById('res-peso').textContent = data.peso || "No especificado";
+            document.getElementById('res-alto').textContent = data.alto || "No especificado";
+            document.getElementById('res-ancho').textContent = data.ancho || "No especificado";
+            document.getElementById('res-profundidad').textContent = data.profundidad || "No especificado";
+
+            const directUrlEl = document.getElementById('res-direct-url');
+            const warrantiesBtn = document.getElementById('btn-warranties-link');
+            if (data.productUrl) {
+                if (directUrlEl) {
+                    directUrlEl.href = data.productUrl;
+                    directUrlEl.classList.remove('hidden');
+                }
+                if (warrantiesBtn) {
+                    warrantiesBtn.href = data.productUrl;
+                }
+            } else {
+                if (directUrlEl) directUrlEl.classList.add('hidden');
+                if (warrantiesBtn) warrantiesBtn.href = "https://www.canarias.worten.es/";
+            }
+
+            const profileBadge = document.getElementById('res-tech-profile');
+            if (profileBadge) {
+                if (data.tipoElectrodomestico) {
+                    profileBadge.textContent = data.tipoElectrodomestico;
+                    profileBadge.classList.remove('hidden');
+                } else {
+                    profileBadge.classList.add('hidden');
+                }
+            }
+
+            const highlightsList = document.getElementById('res-highlights');
+            if (highlightsList) {
+                const items = Array.isArray(data.argumentosVenta) && data.argumentosVenta.length > 0
+                    ? data.argumentosVenta
+                    : ["Pulsa 'Consultar Garantías Extendidas' para abrir la ficha oficial en Worten Canarias."];
+                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
+            }
+
+            const sourcesEl = document.getElementById('res-sources');
+            if (sourcesEl) {
+                if (Array.isArray(sources) && sources.length > 0) {
+                    const topSources = sources.slice(0, 3).map(s =>
+                        `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">${s.title || s.uri}</a>`
+                    ).join(' • ');
+                    sourcesEl.innerHTML = `Fuentes: ${topSources}`;
+                    sourcesEl.classList.remove('hidden');
+                } else {
+                    sourcesEl.classList.add('hidden');
                 }
             }
         }
