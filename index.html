@@ -158,13 +158,28 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <input 
-                    type="text" 
-                    id="barcode-result" 
-                    oninput="handleManualEanInput()"
-                    placeholder="EAN o SKU manual..." 
-                    class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
-                >
+                <div class="relative flex-1 min-w-0">
+                    <input 
+                        type="text" 
+                        id="barcode-result" 
+                        oninput="handleManualEanInput()"
+                        placeholder="EAN o SKU manual..." 
+                        class="w-full h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 pl-3 pr-10 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
+                    >
+                    <!-- Botón de limpieza rápida del campo EAN/SKU -->
+                    <button
+                        id="btn-clear-ean"
+                        type="button"
+                        onclick="clearEanField()"
+                        title="Limpiar campo"
+                        aria-label="Limpiar campo"
+                        class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-slate-800/90 hover:bg-rose-600/80 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
 
                 <!-- Botón Micrófono (Dictado por voz ES/EN) -->
                 <button 
@@ -203,6 +218,7 @@
                 href="https://www.canarias.worten.es/" 
                 target="_blank" 
                 rel="noopener noreferrer"
+                onclick="registerCurrentCodeInHistory()"
                 class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3.5 px-4 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between group"
             >
                 <div class="flex items-center gap-3">
@@ -218,6 +234,102 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
                 </svg>
             </a>
+        </section>
+
+        <!-- Historial Cronológico de Consultas SKU / EAN -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        Historial de Consultas
+                    </h2>
+                    <p id="history-date-label" class="text-[11px] text-slate-400 mt-0.5">Hoy</p>
+                </div>
+                <button
+                    type="button"
+                    onclick="clearQueryHistory()"
+                    class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 transition-colors"
+                >
+                    Limpiar
+                </button>
+            </div>
+            <div id="query-history-list" class="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                <p class="text-xs text-slate-500 text-center py-3">Aún no hay EAN o SKU consultados.</p>
+            </div>
+        </section>
+
+        <!-- Control Diario de Posventas (600XX) y Facturas Cobradas -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                        Posventas &amp; Facturas del Día
+                    </h2>
+                    <p id="sales-summary-label" class="text-[11px] text-slate-400 mt-0.5">0 operaciones • Total: 0,00 €</p>
+                </div>
+                <button
+                    type="button"
+                    onclick="clearAllSales()"
+                    class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 transition-colors"
+                >
+                    Limpiar Todo
+                </button>
+            </div>
+
+            <!-- Entrada rápida 600 + XX -->
+            <div class="flex items-center gap-2">
+                <div class="flex-1 flex items-center h-11 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden focus-within:border-red-500/70 transition-colors">
+                    <span class="pl-3 pr-1.5 font-mono text-base font-extrabold text-red-500 select-none">600</span>
+                    <input
+                        type="text"
+                        id="posventa-suffix-input"
+                        inputmode="numeric"
+                        placeholder="XX..."
+                        onkeydown="if(event.key==='Enter') addPosventaRecord()"
+                        class="w-full h-full bg-transparent text-slate-100 font-mono text-base font-bold tracking-wider pr-3 focus:outline-none"
+                    >
+                </div>
+                <button
+                    type="button"
+                    onclick="addPosventaRecord()"
+                    class="h-11 px-4 rounded-xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs shadow-lg shadow-red-600/20 transition-all shrink-0"
+                >
+                    + Añadir
+                </button>
+            </div>
+
+            <!-- Lista de Posventas / Facturas -->
+            <div id="sales-records-list" class="flex flex-col gap-2 max-h-64 overflow-y-auto pr-0.5">
+                <p class="text-xs text-slate-500 text-center py-3">Registra aquí tus posventas 600XX antes de ir a caja.</p>
+            </div>
+
+            <!-- Acciones de Cierre Diario (Guardar .TXT y Cargar .TXT) -->
+            <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-800/80">
+                <button
+                    type="button"
+                    onclick="downloadDailySalesTxt()"
+                    title="Descargar informe diario .TXT"
+                    class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-1.5 px-3"
+                >
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Guardar .TXT</span>
+                </button>
+                <label
+                    for="sales-txt-file-input"
+                    title="Cargar informe .TXT de un día guardado"
+                    class="h-11 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-[0.98] text-amber-300 border border-amber-500/35 font-bold text-xs transition-all flex items-center justify-center gap-1.5 px-3 cursor-pointer"
+                >
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                    </svg>
+                    <span>Cargar .TXT</span>
+                </label>
+                <input type="file" id="sales-txt-file-input" accept=".txt,text/plain" class="hidden" onchange="importDailySalesTxt(event)">
+            </div>
         </section>
 
     </main>
@@ -239,125 +351,161 @@
         let isListening = false;
         let shouldKeepListening = false;
         let voiceLang = "es-ES";
+        let manualHistoryTimer = null;
+
+        const HISTORY_STORAGE_KEY = "orus_query_history_v1";
+        const SALES_STORAGE_KEY = "orus_daily_sales_v1";
+        const SALES_REPORT_DATE_KEY = "orus_sales_report_date_v1";
+
+        function getFormattedDateES() {
+            const now = new Date();
+            return now.toLocaleDateString("es-ES", {
+                weekday: "short",
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric"
+            });
+        }
+
+        function getFormattedTimeES() {
+            const now = new Date();
+            return now.toLocaleTimeString("es-ES", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit"
+            });
+        }
+
+        function formatEuro(amount) {
+            if (typeof amount !== "number" || isNaN(amount)) return "0,00 €";
+            return amount.toLocaleString("es-ES", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }) + " €";
+        }
+
+        function parseEuroAmount(raw) {
+            if (raw === null || raw === undefined) return null;
+            const cleaned = String(raw).replace(/[^\d.,]/g, "").trim();
+            if (!cleaned) return null;
+            let normalized = cleaned;
+            if (cleaned.includes(",") && cleaned.includes(".")) {
+                normalized = cleaned.replace(/\./g, "").replace(",", ".");
+            } else if (cleaned.includes(",")) {
+                normalized = cleaned.replace(",", ".");
+            }
+            const val = parseFloat(normalized);
+            return isNaN(val) ? null : Math.round(val * 100) / 100;
+        }
+
+        function escapeHtml(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
 
         function toggleVoiceLang() {
             voiceLang = voiceLang === "es-ES" ? "en-US" : "es-ES";
             const btn = document.getElementById('btn-voice-lang');
-            if (btn) {
-                btn.textContent = voiceLang === "es-ES" ? "VOZ: ES" : "VOZ: EN";
+            if (btn) btn.textContent = voiceLang === "es-ES" ? "VOZ: ES" : "VOZ: EN";
+            if (isListening || shouldKeepListening) {
+                if (voiceRecognition) {
+                    try { voiceRecognition.stop(); } catch (_) {}
+                }
             }
             showToast(voiceLang === "es-ES" ? "Idioma de voz: Español" : "Voice language: English", "info");
-            if (isListening && voiceRecognition) {
-                voiceRecognition.stop();
-            }
         }
 
         function playBeep() {
             try {
                 if (typeof Tone !== "undefined") {
+                    if (Tone.context.state !== "running") Tone.start();
                     const synth = new Tone.Synth({
                         oscillator: { type: "sine" },
                         envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.05 }
                     }).toDestination();
-                    synth.triggerAttackRelease("C6", "0.08");
+                    synth.triggerAttackRelease("C6", "32n");
                 }
             } catch (_) {}
-            if (navigator.vibrate) {
-                navigator.vibrate(45);
-            }
+            try {
+                if (navigator.vibrate) navigator.vibrate(45);
+            } catch (_) {}
         }
 
         function updateStatusBadge(text, state = "neutral") {
             const badge = document.getElementById('status-badge');
             if (!badge) return;
             badge.textContent = text;
-            const styles = {
-                active: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30",
-                detected: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40",
-                error: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30",
-                neutral: "px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700"
-            };
-            badge.className = styles[state] || styles.neutral;
+            badge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors " + (
+                state === "active" ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" :
+                state === "detected" ? "bg-amber-500/20 text-amber-300 border-amber-500/40" :
+                state === "error" ? "bg-rose-500/15 text-rose-300 border-rose-500/30" :
+                "bg-slate-800 text-slate-300 border-slate-700"
+            );
         }
 
-        function getBarcodeFormats() {
-            if (typeof Html5QrcodeSupportedFormats === "undefined") return undefined;
-            return [
-                Html5QrcodeSupportedFormats.EAN_13,
-                Html5QrcodeSupportedFormats.EAN_8,
-                Html5QrcodeSupportedFormats.UPC_A,
-                Html5QrcodeSupportedFormats.UPC_E,
-                Html5QrcodeSupportedFormats.CODE_128,
-                Html5QrcodeSupportedFormats.CODE_39,
-                Html5QrcodeSupportedFormats.ITF,
-                Html5QrcodeSupportedFormats.QR_CODE
-            ];
-        }
-
-        async function startScanner(preferredDeviceId = null) {
+        async function startScanner(preferredCameraId = null) {
             const placeholder = document.getElementById('camera-placeholder');
             const placeholderTitle = document.getElementById('placeholder-title');
             const placeholderDesc = document.getElementById('placeholder-desc');
             const laser = document.getElementById('laser');
 
             try {
-                if (typeof Html5Qrcode === "undefined") {
-                    throw new Error("Librería de escaneo no disponible");
+                if (!html5QrCode) {
+                    html5QrCode = new Html5Qrcode("reader");
                 }
-
-                if (html5QrCode && isScanning) {
-                    try {
-                        await html5QrCode.stop();
-                    } catch (_) {}
+                if (isScanning) {
+                    await html5QrCode.stop();
                     isScanning = false;
                 }
 
-                if (!html5QrCode) {
-                    html5QrCode = new Html5Qrcode("reader", {
-                        formatsToSupport: getBarcodeFormats(),
-                        verbose: false
-                    });
+                updateStatusBadge("Activando cámara...", "neutral");
+                if (placeholderTitle) placeholderTitle.textContent = "Activando cámara...";
+
+                if (availableCameras.length === 0) {
+                    availableCameras = await Html5Qrcode.getCameras();
+                    const selectorContainer = document.getElementById('camera-selector-container');
+                    const select = document.getElementById('camera-select');
+                    if (availableCameras.length > 1 && selectorContainer && select) {
+                        select.innerHTML = availableCameras.map((cam, idx) =>
+                            `<option value="${escapeHtml(cam.id)}">${escapeHtml(cam.label || `Cámara ${idx + 1}`)}</option>`
+                        ).join("");
+                        selectorContainer.classList.remove('hidden');
+                    }
                 }
 
-                availableCameras = await Html5Qrcode.getCameras();
-                if (!availableCameras || availableCameras.length === 0) {
-                    throw new Error("No se detectó cámara en este dispositivo");
-                }
-
-                const selectorContainer = document.getElementById('camera-selector-container');
-                const cameraSelect = document.getElementById('camera-select');
-                if (availableCameras.length > 1 && selectorContainer && cameraSelect) {
-                    selectorContainer.classList.remove('hidden');
-                    cameraSelect.innerHTML = availableCameras.map((cam, idx) => {
-                        const label = cam.label || `Cámara ${idx + 1}`;
-                        return `<option value="${cam.id}">${label}</option>`;
-                    }).join('');
-                }
-
-                let selectedId = preferredDeviceId;
-                if (!selectedId) {
+                let cameraConfig = { facingMode: "environment" };
+                if (preferredCameraId) {
+                    cameraConfig = { deviceId: { exact: preferredCameraId } };
+                } else if (availableCameras.length > 0) {
                     const backCam = availableCameras.find(c => /back|rear|trasera|environment/i.test(c.label));
-                    selectedId = backCam ? backCam.id : availableCameras[availableCameras.length - 1].id;
-                }
-                if (cameraSelect && selectedId) {
-                    cameraSelect.value = selectedId;
+                    if (backCam) {
+                        cameraConfig = { deviceId: { exact: backCam.id } };
+                        const select = document.getElementById('camera-select');
+                        if (select) select.value = backCam.id;
+                    }
                 }
 
                 await html5QrCode.start(
-                    selectedId,
+                    cameraConfig,
                     {
                         fps: 12,
                         qrbox: (viewfinderWidth, viewfinderHeight) => ({
-                            width: Math.min(Math.floor(viewfinderWidth * 0.85), 340),
+                            width: Math.min(Math.floor(viewfinderWidth * 0.82), 340),
                             height: Math.min(Math.floor(viewfinderHeight * 0.55), 180)
                         }),
-                        aspectRatio: 1.333334
+                        aspectRatio: 1.333333
                     },
                     (decodedText, decodedResult) => {
-                        liveDetectedCode = decodedText.trim();
-                        liveDetectedFormat = decodedResult?.result?.format?.formatName || "EAN";
+                        const cleanCode = String(decodedText || "").trim();
+                        if (!cleanCode) return;
+                        liveDetectedCode = cleanCode;
+                        liveDetectedFormat = (decodedResult && decodedResult.result && decodedResult.result.format && decodedResult.result.format.formatName) || "BARCODE";
                         lastFrameTime = Date.now();
-                        updateStatusBadge(`Detectado: ${liveDetectedCode}`, "detected");
+                        updateStatusBadge(`Detectado: ${cleanCode}`, "detected");
                     },
                     () => {}
                 );
@@ -371,123 +519,608 @@
                 if (laser) laser.classList.add('hidden');
                 if (placeholder) placeholder.classList.remove('hidden');
                 if (placeholderTitle) placeholderTitle.textContent = "Cámara en espera";
-                if (placeholderDesc) placeholderDesc.textContent = "Pulsa 'Encender Cámara', sube una foto o usa el micrófono / teclado.";
-                updateStatusBadge("Listo", "neutral");
+                if (placeholderDesc) placeholderDesc.textContent = "Pulsa 'Encender Cámara' o usa 'Subir Foto', dictado por voz o escritura manual.";
+                updateStatusBadge("Listo (Sin cámara)", "neutral");
             }
         }
 
         function switchCamera() {
-            const cameraSelect = document.getElementById('camera-select');
-            if (cameraSelect && cameraSelect.value) {
-                startScanner(cameraSelect.value);
+            const select = document.getElementById('camera-select');
+            if (select && select.value) {
+                startScanner(select.value);
             }
         }
 
         function captureCurrentBarcode() {
-            const isRecent = liveDetectedCode && (Date.now() - lastFrameTime < 2500);
-            if (!isRecent) {
-                showToast("Enfoca un código de barras dentro del recuadro", "info");
-                return;
-            }
-            const input = document.getElementById('barcode-result');
-            if (input) {
-                input.value = liveDetectedCode;
-                handleManualEanInput(liveDetectedFormat);
+            if (liveDetectedCode && (Date.now() - lastFrameTime) < 3500) {
+                const input = document.getElementById('barcode-result');
+                if (input) input.value = liveDetectedCode;
+                handleManualEanInput(liveDetectedFormat || "CAM", true);
                 playBeep();
-                showToast(`Código ${liveDetectedCode} capturado`, "success");
+                showToast(`Capturado: ${liveDetectedCode}`, "success");
+            } else {
+                showToast("Apunta al código de barras hasta que lo detecte el visor", "info");
             }
         }
 
         async function scanFromImageFile(event) {
-            const file = event.target?.files?.[0];
+            const file = event.target.files && event.target.files[0];
             if (!file) return;
 
-            showToast("Analizando imagen...", "info");
+            updateStatusBadge("Analizando imagen...", "detected");
             try {
-                const fileScanner = new Html5Qrcode("reader-file-temp", {
-                    formatsToSupport: getBarcodeFormats(),
-                    verbose: false
-                });
+                const fileScanner = new Html5Qrcode("reader-file-temp");
                 const result = await fileScanner.scanFileV2(file, true);
-                await fileScanner.clear();
+                const code = String(result.decodedText || "").trim();
+                const fmt = (result.result && result.result.format && result.result.format.formatName) || "FOTO";
+                try { fileScanner.clear(); } catch (_) {}
 
-                if (result && result.decodedText) {
+                if (code) {
                     const input = document.getElementById('barcode-result');
-                    if (input) {
-                        input.value = result.decodedText.trim();
-                        handleManualEanInput(result.result?.format?.formatName || "IMAGEN");
-                    }
+                    if (input) input.value = code;
+                    handleManualEanInput(fmt, true);
                     playBeep();
-                    showToast(`Código leído: ${result.decodedText.trim()}`, "success");
-                } else {
-                    showToast("No se detectó código de barras en la foto", "error");
+                    showToast(`Código leído: ${code}`, "success");
                 }
             } catch (_) {
-                showToast("No se pudo leer ningún código en la imagen", "error");
+                showToast("No se detectó ningún código de barras nítido en la foto", "error");
+                updateStatusBadge(isScanning ? "Cámara activa" : "Listo", isScanning ? "active" : "neutral");
             } finally {
                 event.target.value = "";
             }
         }
 
-        function handleManualEanInput(detectedFormat = null) {
+        function clearBarcodeInput() {
+            clearEanField();
+        }
+
+        function clearEanField() {
+            const input = document.getElementById('barcode-result');
+            if (input) {
+                input.value = "";
+                input.focus();
+            }
+            handleManualEanInput("", false);
+        }
+
+        function handleManualEanInput(formatLabel = "", saveImmediately = false) {
             const input = document.getElementById('barcode-result');
             const copyBtn = document.getElementById('btn-copy');
+            const clearBtn = document.getElementById('btn-clear-ean');
             const formatBadge = document.getElementById('format-badge');
             const wortenLink = document.getElementById('worten-link');
             const wortenSubtext = document.getElementById('worten-subtext');
             if (!input) return;
 
-            const cleanVal = input.value.trim().toUpperCase();
+            const code = input.value.replace(/\s+/g, "").toUpperCase();
+            if (input.value !== code) input.value = code;
 
-            if (cleanVal.length > 0) {
-                if (copyBtn) {
+            if (clearBtn) {
+                if (code.length > 0) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+
+            if (copyBtn) {
+                if (code.length > 0) {
                     copyBtn.disabled = false;
                     copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-lg shadow-emerald-600/20 cursor-pointer";
-                }
-                if (formatBadge) {
-                    const inferredFormat = detectedFormat || (
-                        cleanVal.length === 13 ? "EAN-13" :
-                        cleanVal.length === 8 ? "EAN-8" :
-                        cleanVal.length === 7 ? "SKU WORTEN" : "CÓDIGO"
-                    );
-                    formatBadge.textContent = inferredFormat;
-                    formatBadge.classList.remove('hidden');
-                }
-                if (wortenLink) {
-                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(cleanVal)}`;
-                }
-                if (wortenSubtext) {
-                    wortenSubtext.textContent = `Buscar "${cleanVal}" en tienda online`;
-                }
-            } else {
-                if (copyBtn) {
+                } else {
                     copyBtn.disabled = true;
                     copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
                 }
-                if (formatBadge) formatBadge.classList.add('hidden');
-                if (wortenLink) wortenLink.href = "https://www.canarias.worten.es/";
-                if (wortenSubtext) wortenSubtext.textContent = "Abrir catálogo oficial";
+            }
+
+            if (formatBadge) {
+                if (code.length > 0) {
+                    const inferredFormat = formatLabel || (code.length >= 12 ? "EAN" : (code.length >= 6 ? "SKU" : "REF"));
+                    formatBadge.textContent = inferredFormat;
+                    formatBadge.classList.remove('hidden');
+                } else {
+                    formatBadge.classList.add('hidden');
+                }
+            }
+
+            if (wortenLink && wortenSubtext) {
+                if (code.length > 0) {
+                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
+                    wortenSubtext.textContent = `Buscar "${code}" en catálogo oficial`;
+                } else {
+                    wortenLink.href = "https://www.canarias.worten.es/";
+                    wortenSubtext.textContent = "Abrir catálogo oficial";
+                }
+            }
+
+            clearTimeout(manualHistoryTimer);
+            if (code.length >= 5) {
+                if (saveImmediately) {
+                    addCodeToHistory(code);
+                } else {
+                    manualHistoryTimer = setTimeout(() => {
+                        addCodeToHistory(code);
+                    }, 1200);
+                }
             }
         }
 
         function copyCode() {
             const input = document.getElementById('barcode-result');
-            const code = input ? input.value.trim() : "";
-            if (!code) return;
+            if (!input || !input.value.trim()) return;
+            const code = input.value.trim();
 
-            const tempInput = document.createElement('input');
-            tempInput.value = code;
-            document.body.appendChild(tempInput);
-            tempInput.select();
-            tempInput.setSelectionRange(0, 99999);
+            input.select();
+            input.setSelectionRange(0, 99999);
             try {
                 document.execCommand('copy');
                 playBeep();
+                addCodeToHistory(code);
                 showToast(`Copiado: ${code}`, "success");
             } catch (_) {
                 showToast("No se pudo copiar el código", "error");
             }
-            document.body.removeChild(tempInput);
+            window.getSelection()?.removeAllRanges();
+        }
+
+        // --- HISTORIAL DE CONSULTAS EAN / SKU ---
+        function loadQueryHistory() {
+            try {
+                const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveQueryHistory(items) {
+            try {
+                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+            } catch (_) {}
+        }
+
+        function registerCurrentCodeInHistory() {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (code.length >= 4) {
+                addCodeToHistory(code);
+            }
+        }
+
+        function addCodeToHistory(code) {
+            const clean = String(code || "").trim().toUpperCase();
+            if (!clean) return;
+            const items = loadQueryHistory();
+            if (items.length > 0 && items[0].code === clean) return;
+
+            items.unshift({
+                id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+                code: clean,
+                time: getFormattedTimeES(),
+                date: getFormattedDateES()
+            });
+            saveQueryHistory(items);
+            renderQueryHistory();
+        }
+
+        function selectHistoryCode(code) {
+            const input = document.getElementById('barcode-result');
+            if (!input) return;
+            input.value = code;
+            handleManualEanInput("", false);
+            playBeep();
+            showToast(`Cargado: ${code}`, "info");
+        }
+
+        function clearQueryHistory() {
+            saveQueryHistory([]);
+            renderQueryHistory();
+            showToast("Historial de consultas limpiado", "info");
+        }
+
+        function renderQueryHistory() {
+            const listEl = document.getElementById('query-history-list');
+            const dateEl = document.getElementById('history-date-label');
+            if (dateEl) dateEl.textContent = getFormattedDateES();
+            if (!listEl) return;
+
+            const items = loadQueryHistory();
+            if (items.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-3">Aún no hay EAN o SKU consultados.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = items.map((item, idx) => `
+                <button
+                    type="button"
+                    onclick="selectHistoryCode('${escapeHtml(item.code)}')"
+                    class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800/90 hover:border-amber-500/40 transition-all text-left group"
+                >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="text-[10px] font-mono text-slate-500 w-5 shrink-0">#${items.length - idx}</span>
+                        <span class="font-mono text-sm font-bold text-emerald-400 group-hover:text-amber-300 truncate">${escapeHtml(item.code)}</span>
+                    </div>
+                    <span class="text-[11px] font-mono text-slate-400 shrink-0 ml-2">${escapeHtml(item.time)}</span>
+                </button>
+            `).join("");
+        }
+
+        // --- CONTROL DE POSVENTAS (600XX) Y FACTURAS COBRADAS ---
+        function loadSalesRecords() {
+            try {
+                const raw = localStorage.getItem(SALES_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveSalesRecords(records) {
+            try {
+                localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(records));
+            } catch (_) {}
+        }
+
+        function addPosventaRecord() {
+            const input = document.getElementById('posventa-suffix-input');
+            if (!input) return;
+            const suffix = input.value.replace(/\s+/g, "").toUpperCase();
+            if (!suffix) {
+                showToast("Escribe los dígitos finales tras 600", "info");
+                input.focus();
+                return;
+            }
+
+            const fullPosventa = suffix.startsWith("600") && suffix.length > 3 ? suffix : `600${suffix}`;
+            const records = loadSalesRecords();
+            records.unshift({
+                id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+                posventa: fullPosventa,
+                factura: "",
+                amount: null,
+                status: "posventa",
+                createdAt: getFormattedTimeES(),
+                invoicedAt: "",
+                isEditing: false
+            });
+
+            saveSalesRecords(records);
+            input.value = "";
+            renderSalesRecords();
+            playBeep();
+            showToast(`Posventa ${fullPosventa} guardada`, "success");
+        }
+
+        function startEditSaleRecord(id) {
+            const records = loadSalesRecords().map(r => ({
+                ...r,
+                isEditing: r.id === id
+            }));
+            saveSalesRecords(records);
+            renderSalesRecords();
+            setTimeout(() => {
+                const invInput = document.getElementById(`edit-factura-${id}`);
+                if (invInput) invInput.focus();
+            }, 30);
+        }
+
+        function cancelEditSaleRecord(id) {
+            const records = loadSalesRecords().map(r => r.id === id ? { ...r, isEditing: false } : r);
+            saveSalesRecords(records);
+            renderSalesRecords();
+        }
+
+        function saveInvoiceForRecord(id) {
+            const invInput = document.getElementById(`edit-factura-${id}`);
+            const amtInput = document.getElementById(`edit-importe-${id}`);
+            if (!invInput) return;
+
+            const facturaVal = invInput.value.trim().toUpperCase();
+            if (!facturaVal) {
+                showToast("Introduce el número de factura cobrada", "info");
+                invInput.focus();
+                return;
+            }
+
+            const parsedAmt = amtInput ? parseEuroAmount(amtInput.value) : null;
+            const records = loadSalesRecords().map(r => {
+                if (r.id !== id) return r;
+                return {
+                    ...r,
+                    factura: facturaVal,
+                    amount: parsedAmt,
+                    status: "factura",
+                    invoicedAt: getFormattedTimeES(),
+                    isEditing: false
+                };
+            });
+
+            saveSalesRecords(records);
+            renderSalesRecords();
+            playBeep();
+            showToast(`Factura ${facturaVal} registrada`, "success");
+        }
+
+        function deleteSaleRecord(id) {
+            const records = loadSalesRecords().filter(r => r.id !== id);
+            saveSalesRecords(records);
+            renderSalesRecords();
+            showToast("Registro eliminado", "info");
+        }
+
+        function clearAllSales() {
+            saveSalesRecords([]);
+            try { localStorage.removeItem(SALES_REPORT_DATE_KEY); } catch (_) {}
+            renderSalesRecords();
+            showToast("Lista de posventas y facturas vaciada", "info");
+        }
+
+        function renderSalesRecords() {
+            const listEl = document.getElementById('sales-records-list');
+            const summaryEl = document.getElementById('sales-summary-label');
+            if (!listEl) return;
+
+            const records = loadSalesRecords();
+            const invoicedRecords = records.filter(r => r.status === "factura");
+            const totalAmount = invoicedRecords.reduce((acc, r) => acc + (typeof r.amount === "number" ? r.amount : 0), 0);
+            let loadedDateTag = "";
+            try {
+                const savedReportDate = localStorage.getItem(SALES_REPORT_DATE_KEY);
+                if (savedReportDate) loadedDateTag = ` • Archivo: ${savedReportDate}`;
+            } catch (_) {}
+
+            if (summaryEl) {
+                summaryEl.textContent = `${records.length} reg. (${invoicedRecords.length} cobradas) • Total: ${formatEuro(totalAmount)}${loadedDateTag}`;
+            }
+
+            if (records.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-3">Registra aquí tus posventas 600XX antes de ir a caja.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = records.map(rec => {
+                if (rec.isEditing) {
+                    return `
+                        <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/50 flex flex-col gap-2.5">
+                            <div class="flex items-center justify-between text-xs text-slate-400">
+                                <span>Posventa: <strong class="text-red-400 font-mono text-sm">${escapeHtml(rec.posventa)}</strong></span>
+                                <span class="font-mono">${escapeHtml(rec.createdAt)}</span>
+                            </div>
+                            <div class="grid grid-cols-5 gap-2">
+                                <input
+                                    type="text"
+                                    id="edit-factura-${escapeHtml(rec.id)}"
+                                    value="${escapeHtml(rec.factura || "")}"
+                                    placeholder="Nº Factura..."
+                                    onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
+                                    class="col-span-3 h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-emerald-500"
+                                >
+                                <input
+                                    type="text"
+                                    id="edit-importe-${escapeHtml(rec.id)}"
+                                    inputmode="decimal"
+                                    value="${rec.amount !== null && rec.amount !== undefined ? escapeHtml(String(rec.amount).replace('.', ',')) : ""}"
+                                    placeholder="€ Opcional"
+                                    onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
+                                    class="col-span-2 h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-amber-200 font-mono text-sm sm:text-base font-bold tracking-wide focus:outline-none focus:border-emerald-500"
+                                >
+                            </div>
+                            <div class="flex items-center justify-end gap-2">
+                                <button type="button" onclick="cancelEditSaleRecord('${escapeHtml(rec.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+                                <button type="button" onclick="saveInvoiceForRecord('${escapeHtml(rec.id)}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Guardar Factura</button>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                const isInvoiced = rec.status === "factura";
+                return `
+                    <div class="p-2.5 rounded-xl bg-slate-950/90 border ${isInvoiced ? "border-emerald-500/35" : "border-slate-800"} flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${isInvoiced ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/20 text-red-300"}">
+                                    ${isInvoiced ? "Factura" : "Posventa"}
+                                </span>
+                                <span class="font-mono text-sm font-extrabold ${isInvoiced ? "text-emerald-400" : "text-white"} truncate">
+                                    ${escapeHtml(isInvoiced ? rec.factura : rec.posventa)}
+                                </span>
+                                ${isInvoiced && typeof rec.amount === "number" ? `<span class="text-xs font-mono font-bold text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded">${escapeHtml(formatEuro(rec.amount))}</span>` : ""}
+                            </div>
+                            <p class="text-[11px] text-slate-400 font-mono mt-1 truncate">
+                                ${isInvoiced
+                                    ? `Origen: ${escapeHtml(rec.posventa)} (${escapeHtml(rec.createdAt)}) • Cobro: ${escapeHtml(rec.invoicedAt)}`
+                                    : `Creada: ${escapeHtml(rec.createdAt)} • Pendiente de caja`
+                                }
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onclick="startEditSaleRecord('${escapeHtml(rec.id)}')"
+                                title="${isInvoiced ? "Editar factura o importe" : "Convertir a factura cobrada"}"
+                                class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-emerald-600/25 text-slate-300 hover:text-emerald-300 border border-slate-700 flex items-center justify-center transition-colors"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                                </svg>
+                            </button>
+                            <button
+                                type="button"
+                                onclick="deleteSaleRecord('${escapeHtml(rec.id)}')"
+                                title="Eliminar registro"
+                                class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-600/25 text-slate-400 hover:text-rose-300 border border-slate-700 flex items-center justify-center transition-colors"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function downloadDailySalesTxt() {
+            const records = loadSalesRecords();
+            if (records.length === 0) {
+                showToast("No hay registros para exportar todavía", "info");
+                return;
+            }
+
+            const now = new Date();
+            const isoDate = now.toISOString().slice(0, 10);
+            const displayDate = getFormattedDateES();
+            const dayStr = String(now.getDate()).padStart(2, "0");
+            const monthStr = String(now.getMonth() + 1).padStart(2, "0");
+            const yearStr = String(now.getFullYear());
+            const weekDays = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+            const weekDayName = weekDays[now.getDay()];
+            const fileName = `Ventas - ${dayStr}${monthStr}${yearStr} - ${weekDayName}.txt`;
+            const chronological = [...records].reverse();
+            const invoiced = chronological.filter(r => r.status === "factura");
+            const pending = chronological.filter(r => r.status !== "factura");
+            const totalEur = invoiced.reduce((acc, r) => acc + (typeof r.amount === "number" ? r.amount : 0), 0);
+
+            const lines = [
+                "============================================================",
+                "  WORTEN CANARIAS • INFORME DIARIO DE VENTAS (ORUS)",
+                "============================================================",
+                `FECHA DE CIERRE : ${displayDate} (${isoDate})`,
+                `HORA DE EMISIÓN : ${getFormattedTimeES()}`,
+                `OPERACIONES     : ${chronological.length} total (${invoiced.length} cobradas / ${pending.length} pendientes)`,
+                `TOTAL FACTURADO : ${formatEuro(totalEur)}`,
+                "------------------------------------------------------------",
+                "DETALLE CRONOLÓGICO DE OPERACIONES:",
+                ""
+            ];
+
+            chronological.forEach((rec, index) => {
+                const num = String(index + 1).padStart(2, "0");
+                if (rec.status === "factura") {
+                    const amtStr = typeof rec.amount === "number" ? ` | IMPORTE: ${formatEuro(rec.amount)}` : "";
+                    lines.push(`[${num}] FACTURA: ${rec.factura}${amtStr}`);
+                    lines.push(`     Posventa origen: ${rec.posventa} (${rec.createdAt}) -> Cobrada: ${rec.invoicedAt}`);
+                } else {
+                    lines.push(`[${num}] POSVENTA PENDIENTE: ${rec.posventa} | Hora: ${rec.createdAt}`);
+                }
+                lines.push("");
+            });
+
+            lines.push("============================================================");
+            lines.push("  Generado por ORUS • Guardar en Google Drive / ORUS");
+            lines.push("============================================================");
+
+            const blob = new Blob([lines.join("\r\n")], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            playBeep();
+            showToast("Informe diario .TXT descargado para Drive", "success");
+        }
+
+        function importDailySalesTxt(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const text = String(e.target.result || "");
+                    const lines = text.split(/\r?\n/);
+                    let parsedReportDate = "";
+                    const parsedRecords = [];
+
+                    for (let i = 0; i < lines.length; i++) {
+                        const line = lines[i].trim();
+
+                        const dateMatch = line.match(/^FECHA DE CIERRE\s*:\s*(.+)$/i);
+                        if (dateMatch) {
+                            parsedReportDate = dateMatch[1].trim();
+                            continue;
+                        }
+
+                        // Caso 1: Factura cobrada -> [01] FACTURA: XXX | IMPORTE: 123,45 €
+                        const invMatch = line.match(/^\[\d+\]\s*FACTURA:\s*([^|]+?)(?:\s*\|\s*IMPORTE:\s*([0-9.,]+\s*€))?$/i);
+                        if (invMatch) {
+                            const facturaNum = invMatch[1].trim();
+                            const amountVal = invMatch[2] ? parseEuroAmount(invMatch[2]) : null;
+                            let posventaNum = "";
+                            let createdAt = "";
+                            let invoicedAt = "";
+
+                            const nextLine = (lines[i + 1] || "").trim();
+                            const originMatch = nextLine.match(/^Posventa origen:\s*(\S+)\s*\(([^)]+)\)\s*->\s*Cobrada:\s*(.+)$/i);
+                            if (originMatch) {
+                                posventaNum = originMatch[1].trim();
+                                createdAt = originMatch[2].trim();
+                                invoicedAt = originMatch[3].trim();
+                                i++;
+                            }
+
+                            parsedRecords.push({
+                                id: String(Date.now()) + "_" + parsedRecords.length + "_" + Math.random().toString(36).slice(2, 6),
+                                posventa: posventaNum || "600--",
+                                factura: facturaNum,
+                                amount: amountVal,
+                                status: "factura",
+                                createdAt: createdAt || "--:--:--",
+                                invoicedAt: invoicedAt || "--:--:--",
+                                isEditing: false
+                            });
+                            continue;
+                        }
+
+                        // Caso 2: Posventa pendiente -> [02] POSVENTA PENDIENTE: 600XX | Hora: HH:MM:SS
+                        const posMatch = line.match(/^\[\d+\]\s*POSVENTA PENDIENTE:\s*(\S+)\s*\|\s*Hora:\s*(.+)$/i);
+                        if (posMatch) {
+                            parsedRecords.push({
+                                id: String(Date.now()) + "_" + parsedRecords.length + "_" + Math.random().toString(36).slice(2, 6),
+                                posventa: posMatch[1].trim(),
+                                factura: "",
+                                amount: null,
+                                status: "posventa",
+                                createdAt: posMatch[2].trim(),
+                                invoicedAt: "",
+                                isEditing: false
+                            });
+                        }
+                    }
+
+                    if (parsedRecords.length === 0) {
+                        showToast("El archivo .TXT no contiene registros válidos de ORUS", "error");
+                        return;
+                    }
+
+                    // Invertimos para mantener el orden más reciente arriba igual que en la vista en vivo
+                    const orderedRecords = parsedRecords.reverse();
+                    saveSalesRecords(orderedRecords);
+                    try {
+                        if (parsedReportDate) {
+                            localStorage.setItem(SALES_REPORT_DATE_KEY, parsedReportDate);
+                        } else {
+                            localStorage.setItem(SALES_REPORT_DATE_KEY, file.name.replace(/\.txt$/i, ""));
+                        }
+                    } catch (_) {}
+
+                    renderSalesRecords();
+                    playBeep();
+                    showToast(`${orderedRecords.length} operaciones cargadas desde ${file.name}`, "success");
+                } catch (_) {
+                    showToast("Error al leer el archivo .TXT seleccionado", "error");
+                } finally {
+                    event.target.value = "";
+                }
+            };
+            reader.onerror = () => {
+                showToast("No se pudo abrir el archivo .TXT", "error");
+                event.target.value = "";
+            };
+            reader.readAsText(file, "UTF-8");
         }
 
         // Convierte dictado en español o inglés (dígitos y palabras) a secuencia numérica limpia
@@ -603,12 +1236,10 @@
                     }
 
                     if (parsed.action === "clear") {
-                        input.value = "";
-                        handleManualEanInput();
-                        showToast("Campo limpiado por voz", "info");
+                        clearBarcodeInput();
                     } else if (parsed.digits) {
                         input.value = (input.value + parsed.digits).slice(0, 18);
-                        handleManualEanInput("VOZ");
+                        handleManualEanInput("VOZ", false);
                         playBeep();
                     }
                 }
@@ -675,6 +1306,8 @@
         }
 
         window.addEventListener('load', () => {
+            renderQueryHistory();
+            renderSalesRecords();
             startScanner();
         });
     </script>
