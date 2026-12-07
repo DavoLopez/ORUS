@@ -40,13 +40,6 @@
             pointer-events: none;
             z-index: 20;
         }
-        @keyframes modalIn {
-            from { opacity: 0; transform: scale(0.95) translateY(8px); }
-            to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        .animate-modal {
-            animation: modalIn 0.22s ease-out forwards;
-        }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-amber-500 selection:text-slate-950">
@@ -59,33 +52,21 @@
                 <div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-red-600/25 shrink-0">
                     <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect width="100" height="100" rx="18" fill="#ea2828"/>
-                        <!-- Ceja -->
                         <path d="M8 22 C 26 35, 44 20, 62 21 C 74 21, 84 26, 92 33 C 94 35, 92 39, 89 37 C 81 31, 72 27, 61 27 C 44 26, 25 40, 8 22 Z" fill="#ffffff"/>
-                        <!-- Contorno del ojo y cola izquierda/derecha -->
                         <path d="M8 36 C 18 46, 30 46, 40 41 C 52 34, 68 33, 81 42 L 90 45 L 90 50 L 79 49 C 69 55, 54 56, 41 48 C 28 53, 15 51, 8 36 Z M 43 44 C 54 51, 68 50, 77 44 C 66 38, 53 39, 43 44 Z" fill="#ffffff"/>
-                        <!-- Pupila -->
                         <circle cx="59" cy="42.5" r="6.5" fill="#ffffff"/>
-                        <!-- Lágrima vertical -->
                         <path d="M65 52 L 66 86 L 73 67 L 70 51 Z" fill="#ffffff"/>
-                        <!-- Espiral inferior -->
                         <path d="M62 52 C 52 66, 38 78, 24 76 C 14 74, 12 63, 18 56 C 23 51, 31 53, 32 59 C 33 63, 29 66, 26 64 C 24 62, 26 59, 28 60 C 27 57, 22 57, 20 61 C 18 65, 20 71, 26 71 C 37 72, 49 61, 57 50 Z" fill="#ffffff"/>
                     </svg>
                 </div>
                 <div>
                     <h1 class="font-extrabold text-lg tracking-wider text-white leading-none">ORUS</h1>
-                    <p class="text-[11px] text-slate-400 mt-1">Visión EAN • Worten Canarias</p>
+                    <p class="text-[11px] text-slate-400 mt-1">Lector EAN • Worten Canarias</p>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                    Iniciando...
-                </span>
-                <button onclick="openApiKeyModal()" title="Configurar API Key para GitHub" aria-label="Configurar API Key" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-amber-400 flex items-center justify-center transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
-                    </svg>
-                </button>
-            </div>
+            <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                Iniciando...
+            </span>
         </div>
     </header>
 
@@ -97,7 +78,7 @@
             <div id="reader" class="w-full h-full"></div>
             <div id="laser" class="laser-line hidden"></div>
 
-            <!-- Estado mientras la cámara inicia o si está restringida en el entorno -->
+            <!-- Estado mientras la cámara inicia o si requiere interacción -->
             <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-slate-900/95 z-10">
                 <div class="w-12 h-12 rounded-2xl overflow-hidden shadow-lg shadow-red-600/20 mb-2.5">
                     <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -120,47 +101,45 @@
         <!-- Contenedor oculto requerido por Html5Qrcode para escanear archivos de imagen -->
         <div id="reader-file-temp" class="hidden"></div>
 
-        <!-- Selector de lente (solo aparece si el móvil tiene varias cámaras traseras) -->
+        <!-- Selector de lente (solo aparece si el móvil tiene varias cámaras) -->
         <div id="camera-selector-container" class="hidden">
             <select id="camera-select" onchange="switchCamera()" class="w-full bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500">
                 <option value="">Seleccionar lente...</option>
             </select>
         </div>
 
-        <!-- Dos únicos botones redondeados junto a la pantalla lectora -->
+        <!-- Dos botones principales junto al visor -->
         <div class="grid grid-cols-2 gap-2.5">
-            <!-- Botón 1: Icono de código de barras (Capturar EAN) -->
+            <!-- Botón 1: Capturar EAN -->
             <button 
                 id="btn-capture" 
                 onclick="captureCurrentBarcode()" 
                 title="Capturar EAN"
                 aria-label="Capturar EAN"
-                class="h-12 sm:h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.97] text-slate-950 font-bold shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center"
+                class="h-12 sm:h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.97] text-slate-950 font-bold shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 text-xs sm:text-sm"
             >
-                <!-- Icono Código de Barras -->
-                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 6v12M7 6v12M10 6v12M14 6v12M17 6v12M21 6v12"></path>
                 </svg>
+                <span>Capturar</span>
             </button>
 
-            <!-- Botón 2: Icono de imagen (Subir foto del EAN) -->
+            <!-- Botón 2: Subir foto del EAN -->
             <label 
                 for="barcode-file-input" 
                 title="Subir foto del EAN"
                 aria-label="Subir foto del EAN"
-                class="h-12 sm:h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.97] border border-slate-700/90 text-slate-200 font-semibold shadow-lg transition-all flex items-center justify-center cursor-pointer"
+                class="h-12 sm:h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.97] border border-slate-700/90 text-slate-200 font-semibold shadow-lg transition-all flex items-center justify-center gap-2 text-xs sm:text-sm cursor-pointer"
             >
-                <!-- Icono Imagen -->
-                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                 </svg>
+                <span>Subir Foto</span>
             </label>
-            <!-- Sin atributo capture para que abra directamente la galería/archivos del dispositivo -->
             <input type="file" id="barcode-file-input" accept="image/*" class="hidden" onchange="scanFromImageFile(event)">
         </div>
 
-        <!-- Campo de texto dual (Refleja EAN capturado o permite escribirlo manualmente) + Botón Copiar + Botón Robot EANBOT -->
-        <!-- Campo de texto dual (Refleja EAN capturado o permite escribir EAN / SKU manualmente) + Botón Copiar + Botón Robot EANBOT -->
+        <!-- Campo de texto dual (Refleja EAN capturado o permite escribir EAN / SKU manualmente) + Botón Copiar -->
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2">
             <div class="flex items-center justify-between px-1">
                 <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN o SKU</label>
@@ -168,7 +147,6 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <!-- Campo de texto editable / receptor de escaneo -->
                 <input 
                     type="text" 
                     id="barcode-result" 
@@ -177,7 +155,7 @@
                     class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
                 >
 
-                <!-- Botón con icono de Copiar -->
+                <!-- Botón Copiar -->
                 <button 
                     id="btn-copy" 
                     onclick="copyCode()" 
@@ -190,21 +168,6 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
                     </svg>
                 </button>
-
-                <!-- Botón con icono de Robot (EANBOT) -->
-                <button 
-                    id="btn-anbot" 
-                    onclick="runEanbotAgent()" 
-                    disabled
-                    title="Activar EANBOT"
-                    aria-label="Activar EANBOT"
-                    class="w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50"
-                >
-                    <!-- Icono Robot -->
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m-5 4h10a2 2 0 012 2v7a2 2 0 01-2 2H7a2 2 0 01-2-2v-7a2 2 0 012-2zm2 4h.01M15 12h.01M9 16h6M3 12h2m14 0h2"></path>
-                    </svg>
-                </button>
             </div>
         </section>
 
@@ -215,7 +178,7 @@
                 href="https://www.canarias.worten.es/" 
                 target="_blank" 
                 rel="noopener noreferrer"
-                class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between group"
+                class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3.5 px-4 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between group"
             >
                 <div class="flex items-center gap-3">
                     <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-black text-base">
@@ -234,150 +197,6 @@
 
     </main>
 
-    <!-- POPUP MODAL PROFESIONAL DE EANBOT -->
-    <div id="eanbot-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-        <div class="bg-slate-900 border border-slate-700/90 rounded-3xl max-w-md w-full shadow-2xl overflow-hidden animate-modal flex flex-col max-h-[90vh]">
-            
-            <!-- Cabecera del Popup -->
-            <div class="px-5 py-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m-5 4h10a2 2 0 012 2v7a2 2 0 01-2 2H7a2 2 0 01-2-2v-7a2 2 0 012-2zm2 4h.01M15 12h.01M9 16h6"></path>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-white leading-tight">EANBOT • Ficha Técnica</h2>
-                        <p id="anbot-status" class="text-[11px] text-indigo-300 font-medium">Worten Canarias</p>
-                    </div>
-                </div>
-                <button onclick="closeEanbotModal()" aria-label="Cerrar ventana" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                    </svg>
-                </button>
-            </div>
-
-            <!-- Cuerpo del Popup (con scroll interno si hace falta) -->
-            <div class="p-5 overflow-y-auto flex-grow">
-                
-                <!-- Estado de Carga -->
-                <div id="anbot-loading" class="hidden py-8 flex flex-col items-center text-center gap-3">
-                    <div class="w-11 h-11 border-4 border-indigo-500/25 border-t-indigo-500 rounded-full animate-spin"></div>
-                    <p id="anbot-step-text" class="text-sm text-slate-200 font-semibold">Consultando Worten Canarias...</p>
-                    <p class="text-xs text-slate-400 max-w-xs">Extrayendo precio, SKU, peso, dimensiones y tarifas de garantía aplicable</p>
-                </div>
-
-                <!-- Resultados Estructurados -->
-                <div id="anbot-results" class="hidden flex flex-col gap-3.5 text-sm">
-                    <!-- Producto y Precio -->
-                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/90">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Artículo en Catálogo</span>
-                            <a id="res-direct-url" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
-                                Abrir ficha Worten
-                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                            </a>
-                        </div>
-                        <p id="res-nombre" class="font-bold text-white text-base leading-snug mt-1">-</p>
-                        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-baseline justify-between">
-                            <span class="text-xs text-slate-400">PVP Worten Canarias</span>
-                            <span id="res-precio" class="text-2xl font-extrabold text-emerald-400">-</span>
-                        </div>
-                    </div>
-
-                    <!-- Tabla limpia de Especificaciones -->
-                    <div class="bg-slate-950 rounded-2xl border border-slate-800/90 divide-y divide-slate-800/80 overflow-hidden">
-                        <div class="px-4 py-3 flex justify-between items-center">
-                            <span class="text-xs font-medium text-slate-400">Código EAN</span>
-                            <span id="res-ean" class="font-mono text-base sm:text-lg font-extrabold tracking-wider text-emerald-400 select-all">-</span>
-                        </div>
-                        <div class="px-4 py-3 flex justify-between items-center">
-                            <span class="text-xs font-medium text-slate-400">SKU / SKUP</span>
-                            <span id="res-sku" class="font-mono text-base sm:text-lg font-extrabold tracking-wider text-amber-400 select-all">-</span>
-                        </div>
-                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
-                            <span class="text-slate-400">Peso</span>
-                            <span id="res-peso" class="font-semibold text-slate-100">-</span>
-                        </div>
-                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
-                            <span class="text-slate-400">Alto</span>
-                            <span id="res-alto" class="font-semibold text-slate-100">-</span>
-                        </div>
-                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
-                            <span class="text-slate-400">Ancho</span>
-                            <span id="res-ancho" class="font-semibold text-slate-100">-</span>
-                        </div>
-                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
-                            <span class="text-slate-400">Profundidad</span>
-                            <span id="res-profundidad" class="font-semibold text-slate-100">-</span>
-                        </div>
-                    </div>
-
-                    <!-- Botón Directo a Garantías Extendidas en Worten Canarias -->
-                    <a id="btn-warranties-link" href="https://www.canarias.worten.es/" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600/30 active:scale-[0.98] border border-indigo-500/40 text-indigo-200 hover:text-white font-bold text-xs flex items-center justify-between transition-all shadow-md group">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-7 h-7 rounded-xl bg-indigo-500/25 flex items-center justify-center text-indigo-300 shrink-0">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
-                                </svg>
-                            </div>
-                            <span class="tracking-wide">Consultar Garantías Extendidas</span>
-                        </div>
-                        <svg class="w-4 h-4 text-indigo-300 transform group-hover:translate-x-1 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
-                        </svg>
-                    </a>
-
-                    <!-- Bloque de Datos Técnicos Clave y Argumentos de Venta -->
-                    <div class="bg-amber-950/20 rounded-2xl border border-amber-500/30 p-3.5 flex flex-col gap-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Datos Clave & Asesoramiento</span>
-                            <span id="res-tech-profile" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/30 hidden">Ficha Especializada</span>
-                        </div>
-                        <ul id="res-highlights" class="flex flex-col gap-1.5 text-xs text-slate-200 list-disc pl-4">
-                            <li>-</li>
-                        </ul>
-                    </div>
-
-                    <!-- Fuentes verificadas -->
-                    <div id="res-sources" class="text-[11px] text-slate-500 hidden px-1"></div>
-                </div>
-            </div>
-
-            <!-- Pie del Popup con Acciones -->
-            <div id="anbot-footer" class="hidden px-5 py-3.5 bg-slate-950/70 border-t border-slate-800 flex gap-2.5">
-                <button onclick="copyFullReport()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/20">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                    </svg>
-                    Copiar Ficha Completa
-                </button>
-                <button onclick="closeEanbotModal()" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-all">
-                    Cerrar
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal Seguro para API Key en GitHub Pages -->
-    <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-        <div class="bg-slate-900 border border-slate-700/90 rounded-3xl max-w-sm w-full shadow-2xl overflow-hidden animate-modal p-5 flex flex-col gap-3.5">
-            <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-white">API Key de Gemini (GitHub)</h3>
-                <button onclick="closeApiKeyModal()" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-xs">✕</button>
-            </div>
-            <p class="text-xs text-slate-400 leading-relaxed">
-                Para que EANBOT funcione al abrirlo desde GitHub Pages, crea una clave gratuita en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-amber-400 underline font-semibold">Google AI Studio</a> (empieza por <code class="text-emerald-400">AIza...</code> o <code class="text-emerald-400">AQ....</code>) y pégala aquí. Se guarda solo en tu móvil/PC.
-            </p>
-            <input type="password" id="custom-apikey-input" placeholder="AIzaSy... o AQ...." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-emerald-400 font-mono focus:outline-none focus:border-amber-500">
-            <div class="flex gap-2">
-                <button onclick="saveCustomApiKey()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all">Guardar en dispositivo</button>
-                <button onclick="clearCustomApiKey()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-all">Borrar</button>
-            </div>
-        </div>
-    </div>
-
     <!-- Notificación Toast Flotante -->
     <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-white px-5 py-3 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-semibold opacity-0 pointer-events-none transition-all duration-300 z-50 translate-y-4">
         <span id="toast-icon" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
@@ -391,75 +210,6 @@
         let liveDetectedFormat = "";
         let lastFrameTime = 0;
         let availableCameras = [];
-        let lastAnbotData = null;
-        const eanbotCache = new Map();
-
-        function isInPreviewSandbox() {
-            const h = window.location.hostname || "";
-            return h.includes("googleusercontent") || h.includes("webcontainer") || h === "localhost" || h === "";
-        }
-
-        function getActiveApiKey() {
-            const apiKey = "";
-            if (apiKey) return apiKey;
-            const saved = (localStorage.getItem('orus_gemini_api_key') || "").trim();
-            // Aceptar tanto claves clásicas AIza... como las nuevas claves AQ.... de Google AI Studio
-            if (saved && (saved.startsWith("AIza") || saved.startsWith("AQ."))) {
-                return saved;
-            }
-            if (saved) {
-                localStorage.removeItem('orus_gemini_api_key');
-            }
-            return "";
-        }
-
-        function buildGeminiHeaders(apiKey) {
-            const headers = { "Content-Type": "application/json" };
-            if (apiKey) {
-                headers["x-goog-api-key"] = apiKey;
-            }
-            return headers;
-        }
-
-        function openApiKeyModal() {
-            const modal = document.getElementById('apikey-modal');
-            const input = document.getElementById('custom-apikey-input');
-            if (input) input.value = localStorage.getItem('orus_gemini_api_key') || "";
-            if (modal) {
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-            }
-        }
-
-        function closeApiKeyModal() {
-            const modal = document.getElementById('apikey-modal');
-            if (modal) {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-            }
-        }
-
-        function saveCustomApiKey() {
-            const val = (document.getElementById('custom-apikey-input')?.value || "").trim();
-            if (!val || (!val.startsWith("AIza") && !val.startsWith("AQ."))) {
-                showToast("La clave debe empezar por AIza... o AQ.... (créala en Google AI Studio)", "error");
-                return;
-            }
-            localStorage.setItem('orus_gemini_api_key', val);
-            closeApiKeyModal();
-            showToast("API Key guardada en este dispositivo", "success");
-        }
-
-        function clearCustomApiKey() {
-            localStorage.removeItem('orus_gemini_api_key');
-            const input = document.getElementById('custom-apikey-input');
-            if (input) input.value = "";
-            showToast("API Key eliminada", "info");
-        }
-
-        // ==========================================
-        // CONTROL DE CÁMARA, ESCÁNER Y VISIÓN IA
-        // ==========================================
 
         function playBeep() {
             try {
@@ -592,66 +342,14 @@
             }
         }
 
-        async function extractDigitsWithGeminiVision(base64Image, mimeType = "image/jpeg") {
-            const apiKey = getActiveApiKey();
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const prompt = `Observa esta imagen de un producto o etiqueta de tienda.
-Extrae ÚNICAMENTE el número de código de barras (EAN-13, EAN-8 o UPC, normalmente de 8 a 14 dígitos impresos debajo de las barras) o la referencia SKU visible.
-Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si no hay ningún código legible, responde "NONE".`;
-
-            const res = await fetch(url, {
-                method: "POST",
-                headers: buildGeminiHeaders(apiKey),
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [
-                            { text: prompt },
-                            { inlineData: { mimeType, data: base64Image } }
-                        ]
-                    }],
-                    generationConfig: { temperature: 0.0 }
-                })
-            });
-
-            if (!res.ok) return "";
-            const data = await res.json();
-            const raw = (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim().toUpperCase();
-            if (!raw || raw === "NONE") return "";
-            const digitsMatch = raw.match(/\b\d{8,14}\b/);
-            return digitsMatch ? digitsMatch[0] : raw.replace(/[^A-Z0-9]/g, '');
-        }
-
-        async function captureCurrentBarcode() {
-            // 1. Si las barras se acaban de detectar en vivo en los últimos 2.5s
-            if (liveDetectedCode && (Date.now() - lastFrameTime) < 2500) {
+        function captureCurrentBarcode() {
+            if (liveDetectedCode && (Date.now() - lastFrameTime) < 3000) {
                 applyDetectedCode(liveDetectedCode, liveDetectedFormat || "EAN-13");
                 playBeep();
                 showToast(`EAN ${liveDetectedCode} capturado`, "success");
                 return;
             }
-
-            // 2. Si el vídeo está activo, capturar fotograma y leer dígitos con Visión IA
-            const videoEl = document.querySelector('#reader video');
-            if (videoEl && videoEl.readyState >= 2) {
-                showToast("Analizando dígitos con Visión IA...", "info");
-                try {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = videoEl.videoWidth || 640;
-                    canvas.height = videoEl.videoHeight || 480;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-                    const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-                    const visionCode = await extractDigitsWithGeminiVision(base64, 'image/jpeg');
-                    if (visionCode && visionCode.length >= 5) {
-                        applyDetectedCode(visionCode, "VISIÓN IA");
-                        playBeep();
-                        showToast(`Código ${visionCode} leído por Visión IA`, "success");
-                        return;
-                    }
-                } catch (_) {}
-            }
-
-            showToast("Apunta al código de barras o sube una imagen", "error");
+            showToast("Apunta al código de barras hasta que se ilumine o sube una imagen", "error");
         }
 
         async function scanFromImageFile(event) {
@@ -661,7 +359,6 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
             showToast("Leyendo código de la imagen...", "info");
 
             try {
-                // Intento 1: Lectura directa de barras con Html5Qrcode
                 const fileScanner = new Html5Qrcode("reader-file-temp", { verbose: false });
                 const decoded = await fileScanner.scanFile(file, false);
                 await fileScanner.clear();
@@ -669,32 +366,12 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
                     applyDetectedCode(decoded.trim(), "IMAGEN EAN");
                     playBeep();
                     showToast(`Código ${decoded.trim()} detectado`, "success");
-                    event.target.value = "";
-                    return;
+                } else {
+                    showToast("No se detectó ningún código de barras nítido en la foto", "error");
                 }
             } catch (_) {
-                // Si las barras no son nítidas, pasamos al reconocimiento visual de los números
-            }
-
-            // Intento 2: Visión IA sobre los números debajo del código de barras
-            try {
-                const reader = new FileReader();
-                reader.onload = async () => {
-                    const dataUrl = reader.result;
-                    const base64 = dataUrl.split(',')[1];
-                    const visionCode = await extractDigitsWithGeminiVision(base64, file.type || 'image/jpeg');
-                    if (visionCode && visionCode.length >= 5) {
-                        applyDetectedCode(visionCode, "VISIÓN IA");
-                        playBeep();
-                        showToast(`Código ${visionCode} extraído de la foto`, "success");
-                    } else {
-                        showToast("No se pudo leer ningún EAN o SKU en la imagen", "error");
-                    }
-                    event.target.value = "";
-                };
-                reader.readAsDataURL(file);
-            } catch (err) {
-                showToast("Error al procesar la imagen", "error");
+                showToast("No se pudo leer el código de barras en esa imagen", "error");
+            } finally {
                 event.target.value = "";
             }
         }
@@ -709,20 +386,16 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
         function handleManualEanInput(customFormat = "") {
             const input = document.getElementById('barcode-result');
             const copyBtn = document.getElementById('btn-copy');
-            const anbotBtn = document.getElementById('btn-anbot');
             const formatBadge = document.getElementById('format-badge');
             const wortenLink = document.getElementById('worten-link');
             const wortenSubtext = document.getElementById('worten-subtext');
 
             const val = (input?.value || "").trim().toUpperCase();
-            const isValid = val.length >= 5;
+            const isValid = val.length >= 4;
 
             if (isValid) {
                 copyBtn.disabled = false;
                 copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 shadow-lg shadow-emerald-500/20 cursor-pointer";
-
-                anbotBtn.disabled = false;
-                anbotBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/25 cursor-pointer";
 
                 if (formatBadge) {
                     const detectedType = customFormat || (/^\d{13}$/.test(val) ? "EAN-13" : /^\d{8}$/.test(val) ? "EAN-8" : /^\d{12,14}$/.test(val) ? "GTIN/UPC" : "SKU / REF");
@@ -740,9 +413,6 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
                 copyBtn.disabled = true;
                 copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
 
-                anbotBtn.disabled = true;
-                anbotBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
-
                 if (formatBadge) formatBadge.classList.add('hidden');
                 if (wortenLink) wortenLink.href = "https://www.canarias.worten.es/";
                 if (wortenSubtext) wortenSubtext.textContent = "Abrir catálogo oficial";
@@ -753,475 +423,20 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
             const input = document.getElementById('barcode-result');
             const code = (input?.value || "").trim().toUpperCase();
             if (!code) return;
-            copyTextSilently(code);
-            showToast(`Código ${code} copiado`, "success");
-        }
 
-        // ==========================================
-        // AGENTE AUTOMATIZADO EANBOT (EXTRACCIÓN DIRECTA WEB WORTEN CANARIAS)
-        // ==========================================
-
-        /**
-         * Abre la URL exacta de la ficha de producto en canarias.worten.es
-         * y extrae el precio PVP real directamente de su código fuente.
-         */
-        async function fetchDirectWortenPageSource(productUrl) {
-            if (!productUrl || !productUrl.includes("canarias.worten.es")) return null;
-            const proxies = [
-                `https://api.allorigins.win/raw?url=${encodeURIComponent(productUrl)}`,
-                `https://corsproxy.io/?${encodeURIComponent(productUrl)}`
-            ];
-
-            for (const proxyUrl of proxies) {
-                try {
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 2000);
-                    const res = await fetch(proxyUrl, { signal: controller.signal });
-                    clearTimeout(timer);
-                    if (!res.ok) continue;
-                    const html = await res.text();
-                    if (!html || html.length < 800) continue;
-
-                    const ldMatches = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-                    let ldProduct = null;
-                    for (const m of ldMatches) {
-                        try {
-                            const parsed = JSON.parse(m[1].trim());
-                            const items = Array.isArray(parsed) ? parsed : [parsed];
-                            const prod = items.find(i => i["@type"] === "Product" || (Array.isArray(i["@type"]) && i["@type"].includes("Product")));
-                            if (prod) {
-                                ldProduct = prod;
-                                break;
-                            }
-                        } catch (_) {}
-                    }
-
-                    const priceMeta = html.match(/property=["']product:price:amount["'][^>]*content=["']([\d.,]+)["']/i)
-                        || html.match(/"finalPrice"\s*:\s*([\d.]+)/i)
-                        || html.match(/"price"\s*:\s*["']?([\d.,]+)["']?/i);
-
-                    let extractedPrice = "";
-                    if (ldProduct?.offers) {
-                        const offer = Array.isArray(ldProduct.offers) ? ldProduct.offers[0] : ldProduct.offers;
-                        if (offer?.price) {
-                            extractedPrice = `${String(offer.price).replace('.', ',')} €`;
-                        }
-                    } else if (priceMeta?.[1]) {
-                        extractedPrice = `${priceMeta[1].replace('.', ',')} €`;
-                    }
-
-                    return {
-                        name: ldProduct?.name || "",
-                        price: extractedPrice,
-                        gtin: ldProduct?.gtin13 || ldProduct?.gtin || ldProduct?.sku || ""
-                    };
-                } catch (_) {}
-            }
-            return null;
-        }
-
-        function getApplianceProfileRules(productName = "", code = "") {
-            const text = `${productName} ${code}`
-                .toUpperCase()
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "");
-
-            if (/TELEVISOR|\bTV\b|OLED|QLED|QNED|MINILLED|NANOCELL|BRAVIA|CRYSTAL UHD|AMBILIGHT/.test(text)) {
-                return {
-                    perfil: "Televisor / Imagen",
-                    enfoque: "Pulgadas exactas de pantalla, resolución y píxeles (4K UHD 3840x2160, 8K, Full HD), tipo de panel y tecnologías de imagen (OLED, QLED, MiniLED, HDR10+, Dolby Vision, Hz nativos), sistema Smart TV y apps, sonido (Dolby Atmos, W), conexiones (HDMI 2.1, USB, Bluetooth) y prestaciones prácticas para disfrutar en familia."
-                };
-            }
-            if (/LAVADORA|SECADORA|LAVASECADORA/.test(text)) {
-                return {
-                    perfil: "Lavado y Secado",
-                    enfoque: "Capacidad máxima en kg, revoluciones de centrifugado (rpm), clase de eficiencia energética, motor (Inverter/Direct Drive), número y tipos de programas destacados (rápido, vapor, antialergias, delicados), nivel de ruido en dB y funciones de ahorro o conectividad."
-                };
-            }
-            if (/FRIGORIFICO|NEVERA|COMBI|AMERICANO|CONGELADOR|VINOTECA/.test(text)) {
-                return {
-                    perfil: "Frío y Conservación",
-                    enfoque: "Capacidad neta total y desglose frigorífico/congelador en litros, tecnología de frío (Total No Frost, Twin Cooling, Multi Air Flow), clase energética, nivel sonoro en dB, cajones especiales de conservación (0°C, humedad) y reversibilidad de puertas."
-                };
-            }
-            if (/LAVAVAJILLAS/.test(text)) {
-                return {
-                    perfil: "Lavavajillas",
-                    enfoque: "Número de cubiertos, tercera bandeja para cubiertos, clase de eficiencia energética, consumo de agua por ciclo en litros, programas principales (Eco, Auto, Rápido, Intensivo), apertura automática de puerta y nivel de ruido en dB."
-                };
-            }
-            if (/ASPIRADOR|ROBOT ASPIRADOR|ESCOBA ELECTRICA|DYSON|ROOMBA|CONGA|ROBOROCK/.test(text)) {
-                return {
-                    perfil: "Aspiración y Limpieza",
-                    enfoque: "Potencia de succión (Pa o AW) y potencia del motor (W), voltaje de batería (V), autonomía real en minutos, tiempo de carga, capacidad del depósito en litros, tipo de filtración (HEPA) y cepillos/accesorios incluidos."
-                };
-            }
-            if (/HORNO|MICROONDAS|PLACA INDUCCION|VITROCERAMICA|CAMPANA|FREIDORA|AIRFRYER|CAFETERA/.test(text)) {
-                return {
-                    perfil: "Cocción y Cocina",
-                    enfoque: "Potencia máxima en W, capacidad interior en litros, sistema de limpieza (pirólisis, aqualisis, vapor), niveles/zonas de potencia o temperaturas, funciones automáticas y seguridad."
-                };
-            }
-            return {
-                perfil: "Electrónica y Hogar",
-                enfoque: "Especificaciones principales de rendimiento, capacidad, eficiencia energética, conectividad y ventajas prácticas para el usuario."
-            };
-        }
-
-        async function fetchUnifiedWortenAndSpecs(code, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const prompt = `Eres EANBOT, el asesor de tienda de Worten Canarias (canarias.worten.es).
-Busca el producto con EAN o SKU "${code}" en site:canarias.worten.es y en la ficha oficial del fabricante.
-
-REGLAS ESTRICTAS:
-1. Extrae el nombre oficial completo, la URL exacta en canarias.worten.es (ej: https://www.canarias.worten.es/productos/...), el precio PVP exacto en Worten Canarias (NUNCA de península ni otras webs), el EAN-13 y el SKU interno.
-2. No inventes medidas ni pesos; si no constan con certeza, pon "No especificado".
-3. Adapta los "argumentosVenta" al tipo de electrodoméstico:
-   - Si es Televisor: pulgadas, resolución/píxeles (4K/8K), tecnología de panel (OLED/QLED/MiniLED/HDR), Smart TV, sonido, conexiones y prestaciones familiares.
-   - Si es Lavadora/Secadora: kg de capacidad, rpm, clase energética, programas destacados, motor y ruido dB.
-   - Si es Frigorífico/Congelador: capacidad en litros, No Frost, clase energética, zonas de conservación y dB.
-   - Si es Lavavajillas: cubiertos, 3ª bandeja, clase energética, litros por ciclo, programas y dB.
-   - Si es Aspirador: potencia succión (Pa/AW), batería/autonomía, depósito, filtro HEPA y accesorios.
-   - Otros electrodomésticos/tecnología: potencia/procesador, capacidad/pantalla, eficiencia, tecnologías clave y ventajas prácticas para el cliente.
-
-Responde EXCLUSIVAMENTE con un JSON válido con esta estructura:
-{
-  "nombre": "Nombre oficial completo",
-  "productUrl": "URL completa en canarias.worten.es",
-  "precio": "PVP exacto en Canarias (ej. 549,00 €) o 'Ver en ficha CAN'",
-  "ean": "EAN-13",
-  "sku": "SKU interno",
-  "tipoElectrodomestico": "Ej: Televisor 4K / Lavadora / Frigorífico",
-  "peso": "Peso neto o 'No especificado'",
-  "alto": "Alto en cm o 'No especificado'",
-  "ancho": "Ancho en cm o 'No especificado'",
-  "profundidad": "Profundidad en cm o 'No especificado'",
-  "argumentosVenta": ["Punto clave 1", "Punto clave 2", "Punto clave 3", "Punto clave 4", "Punto clave 5"]
-}`;
-
-            const res = await fetch(url, {
-                method: "POST",
-                headers: buildGeminiHeaders(apiKey),
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    tools: [{ google_search: {} }],
-                    generationConfig: {
-                        temperature: 0.0
-                    }
-                })
-            });
-
-            if (!res.ok) {
-                const errBody = await res.text().catch(() => "");
-                throw new Error(`HTTP ${res.status}: ${errBody}`);
-            }
-            const data = await res.json();
-            const parts = data?.candidates?.[0]?.content?.parts || [];
-            const text = parts.map(p => p.text || "").join("\n").trim();
-            const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-            const sources = groundingChunks.map(c => c.web).filter(Boolean);
-
-            let parsed = {};
-            const cleanedText = text.replace(/```json/gi, "").replace(/```/g, "").trim();
-            const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
-            if (jsonMatch) {
-                try {
-                    parsed = JSON.parse(jsonMatch[0]);
-                } catch (_) {
-                    // Si el modelo incluyó texto libre en lugar de JSON estricto, lo aprovechamos
-                    parsed = {
-                        nombre: sources[0]?.title?.replace(/\s*[-|].*$/, "") || `Artículo ${code}`,
-                        argumentosVenta: cleanedText.split(/\n+/).map(l => l.replace(/^[-*•]\s*/, "").trim()).filter(Boolean).slice(0, 5)
-                    };
-                }
-            } else if (cleanedText) {
-                parsed = {
-                    nombre: sources[0]?.title?.replace(/\s*[-|].*$/, "") || `Artículo ${code}`,
-                    argumentosVenta: cleanedText.split(/\n+/).map(l => l.replace(/^[-*•]\s*/, "").trim()).filter(Boolean).slice(0, 5)
-                };
-            }
-
-            const canariasChunk = sources.find(s => (s.uri || "").includes("canarias.worten.es/productos/"))
-                || sources.find(s => (s.uri || "").includes("canarias.worten.es"));
-            if (canariasChunk?.uri) {
-                parsed.productUrl = canariasChunk.uri;
-            }
-
-            return { parsed, sources };
-        }
-
-        /**
-         * Respaldo público gratuito sin API Key (OpenEAN / UPCitemdb) por si el usuario
-         * aún no ha configurado su clave AIzaSy... en GitHub Pages.
-         */
-        async function fetchPublicBarcodeFallback(code) {
-            if (!/^\d{8,14}$/.test(code)) return null;
-            try {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 3500);
-                const res = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(code)}`, {
-                    signal: controller.signal
-                });
-                clearTimeout(timer);
-                if (!res.ok) return null;
-                const json = await res.json();
-                const item = json?.items?.[0];
-                if (!item || !item.title) return null;
-
-                return {
-                    nombre: item.title,
-                    precio: "Ver en ficha CAN",
-                    ean: code,
-                    sku: "-",
-                    peso: item.weight || "No especificado",
-                    alto: item.dimension || "No especificado",
-                    ancho: "No especificado",
-                    profundidad: "No especificado",
-                    tipoElectrodomestico: getApplianceProfileRules(item.title, code).perfil,
-                    argumentosVenta: [
-                        item.brand ? `Marca: ${item.brand}` : null,
-                        item.model ? `Modelo: ${item.model}` : null,
-                        item.description ? item.description.slice(0, 180) : null,
-                        "Pulsa 'Consultar Garantías Extendidas' para abrir la búsqueda directa en Worten Canarias."
-                    ].filter(Boolean),
-                    productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
-                    sourceMethod: "Catálogo Global EAN (Sin API Key)"
-                };
-            } catch (_) {
-                return null;
-            }
-        }
-
-        async function runEanbotAgent() {
-            const input = document.getElementById('barcode-result');
-            const code = input?.value?.trim().toUpperCase();
-            if (!code || code.length < 5) {
-                showToast("Introduce o escanea un EAN o SKU válido", "error");
-                return;
-            }
-
-            copyTextSilently(code);
-
-            const modal = document.getElementById('eanbot-modal');
-            const loadingEl = document.getElementById('anbot-loading');
-            const resultsEl = document.getElementById('anbot-results');
-            const footerEl = document.getElementById('anbot-footer');
-            const stepText = document.getElementById('anbot-step-text');
-
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-
-            if (eanbotCache.has(code)) {
-                const cached = eanbotCache.get(code);
-                lastAnbotData = cached.productData;
-                renderAnbotResults(cached.productData, cached.sources);
-                showToast(`EAN ${code} copiado • Ficha cargada desde caché`, "success");
-                return;
-            }
-
-            loadingEl.classList.remove('hidden');
-            resultsEl.classList.add('hidden');
-            footerEl.classList.add('hidden');
-            document.getElementById('anbot-status').textContent = "Búsqueda rápida en curso...";
-            if (stepText) stepText.textContent = `Consultando Worten Canarias para ${code}...`;
-
-            const apiKey = getActiveApiKey();
-
-            // Si estamos en GitHub (fuera del sandbox) y no hay clave AIzaSy..., usar respaldo público y avisar
-            if (!apiKey && !isInPreviewSandbox()) {
-                if (stepText) stepText.textContent = "Buscando en base pública EAN (configura tu API Key para Worten CAN)...";
-                const publicData = await fetchPublicBarcodeFallback(code);
-                if (publicData) {
-                    lastAnbotData = publicData;
-                    renderAnbotResults(publicData, []);
-                    showToast("Datos básicos cargados. Configura tu API Key (🔑) para precios Worten CAN", "info");
-                    return;
-                }
-                openApiKeyModal();
-            }
-
-            try {
-                // Una única llamada unificada para máxima velocidad en móvil
-                const { parsed: uData, sources } = await fetchUnifiedWortenAndSpecs(code, apiKey);
-                const targetUrl = uData.productUrl || `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
-
-                // Refuerzo rápido (máx 2s) sobre el código fuente si se obtuvo URL directa de producto
-                let directSourceData = null;
-                if (uData.productUrl && uData.productUrl.includes("canarias.worten.es/productos/")) {
-                    if (stepText) stepText.textContent = "Verificando PVP directo en ficha Canarias...";
-                    directSourceData = await fetchDirectWortenPageSource(uData.productUrl);
-                }
-
-                const finalName = directSourceData?.name || uData.nombre || `Producto (${code})`;
-                const finalPrice = directSourceData?.price || uData.precio || "Ver en ficha CAN";
-                const finalProfile = uData.tipoElectrodomestico || getApplianceProfileRules(finalName, code).perfil;
-
-                const productData = {
-                    nombre: finalName,
-                    precio: finalPrice,
-                    ean: directSourceData?.gtin || uData.ean || (/^\d{8,14}$/.test(code) ? code : "-"),
-                    sku: uData.sku || (!/^\d{8,14}$/.test(code) ? code : "-"),
-                    peso: uData.peso || "No especificado",
-                    alto: uData.alto || "No especificado",
-                    ancho: uData.ancho || "No especificado",
-                    profundidad: uData.profundidad || "No especificado",
-                    tipoElectrodomestico: finalProfile,
-                    argumentosVenta: Array.isArray(uData.argumentosVenta) ? uData.argumentosVenta : [],
-                    productUrl: targetUrl,
-                    sourceMethod: directSourceData ? "Código Fuente Worten CAN" : "Catálogo Worten Canarias"
-                };
-
-                lastAnbotData = productData;
-                eanbotCache.set(code, { productData, sources });
-                renderAnbotResults(productData, sources);
-                showToast(`Código ${code} copiado y ficha lista`, "success");
-
-            } catch (error) {
-                console.error("Error en EANBOT:", error);
-                // Intentar respaldo público antes de rendirse
-                const publicFallback = await fetchPublicBarcodeFallback(code);
-                if (publicFallback) {
-                    lastAnbotData = publicFallback;
-                    renderAnbotResults(publicFallback, []);
-                    showToast("Ficha básica recuperada desde base EAN", "info");
-                    return;
-                }
-
-                const errDetail = error?.message ? ` (${error.message.slice(0, 90)})` : "";
-                const fallbackData = {
-                    nombre: `Referencia ${code}`,
-                    precio: "Ver en ficha CAN",
-                    ean: /^\d{8,14}$/.test(code) ? code : "-",
-                    sku: !/^\d{8,14}$/.test(code) ? code : "-",
-                    peso: "-",
-                    alto: "-",
-                    ancho: "-",
-                    profundidad: "-",
-                    tipoElectrodomestico: "",
-                    argumentosVenta: [`No se pudo completar la consulta automática${errDetail}. Si estás en GitHub Pages, pulsa el icono de llave (🔑) arriba a la derecha y pega tu clave gratuita de Google AI Studio (empieza por AIzaSy...).`],
-                    productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
-                    sourceMethod: "Consulta manual requerida"
-                };
-                lastAnbotData = fallbackData;
-                renderAnbotResults(fallbackData, []);
-                if (!apiKey && !isInPreviewSandbox()) {
-                    showToast("Falta API Key válida: pulsa el icono 🔑 arriba", "error");
-                } else {
-                    showToast("No se pudo conectar con el servicio de búsqueda", "error");
-                }
-            }
-        }
-
-        function renderAnbotResults(data, sources = []) {
-            const loadingEl = document.getElementById('anbot-loading');
-            const resultsEl = document.getElementById('anbot-results');
-            const footerEl = document.getElementById('anbot-footer');
-            const statusEl = document.getElementById('anbot-status');
-
-            if (loadingEl) loadingEl.classList.add('hidden');
-            if (resultsEl) resultsEl.classList.remove('hidden');
-            if (footerEl) footerEl.classList.remove('hidden');
-            if (statusEl) statusEl.textContent = data.sourceMethod || "Worten Canarias";
-
-            document.getElementById('res-nombre').textContent = data.nombre || "-";
-            document.getElementById('res-precio').textContent = data.precio || "Ver en ficha CAN";
-            document.getElementById('res-ean').textContent = data.ean || "-";
-            document.getElementById('res-sku').textContent = data.sku || "-";
-            document.getElementById('res-peso').textContent = data.peso || "No especificado";
-            document.getElementById('res-alto').textContent = data.alto || "No especificado";
-            document.getElementById('res-ancho').textContent = data.ancho || "No especificado";
-            document.getElementById('res-profundidad').textContent = data.profundidad || "No especificado";
-
-            const directUrlEl = document.getElementById('res-direct-url');
-            const warrantiesBtn = document.getElementById('btn-warranties-link');
-            if (data.productUrl) {
-                if (directUrlEl) {
-                    directUrlEl.href = data.productUrl;
-                    directUrlEl.classList.remove('hidden');
-                }
-                if (warrantiesBtn) {
-                    warrantiesBtn.href = data.productUrl;
-                }
-            } else {
-                if (directUrlEl) directUrlEl.classList.add('hidden');
-                if (warrantiesBtn) warrantiesBtn.href = "https://www.canarias.worten.es/";
-            }
-
-            const profileBadge = document.getElementById('res-tech-profile');
-            if (profileBadge) {
-                if (data.tipoElectrodomestico) {
-                    profileBadge.textContent = data.tipoElectrodomestico;
-                    profileBadge.classList.remove('hidden');
-                } else {
-                    profileBadge.classList.add('hidden');
-                }
-            }
-
-            const highlightsList = document.getElementById('res-highlights');
-            if (highlightsList) {
-                const items = Array.isArray(data.argumentosVenta) && data.argumentosVenta.length > 0
-                    ? data.argumentosVenta
-                    : ["Pulsa 'Consultar Garantías Extendidas' para abrir la ficha oficial en Worten Canarias."];
-                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
-            }
-
-            const sourcesEl = document.getElementById('res-sources');
-            if (sourcesEl) {
-                if (Array.isArray(sources) && sources.length > 0) {
-                    const topSources = sources.slice(0, 3).map(s =>
-                        `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">${s.title || s.uri}</a>`
-                    ).join(' • ');
-                    sourcesEl.innerHTML = `Fuentes: ${topSources}`;
-                    sourcesEl.classList.remove('hidden');
-                } else {
-                    sourcesEl.classList.add('hidden');
-                }
-            }
-        }
-
-        function copyFullReport() {
-            if (!lastAnbotData) return;
-            const d = lastAnbotData;
-            const highlightsText = Array.isArray(d.argumentosVenta) && d.argumentosVenta.length > 0
-                ? "\n\nDatos Clave & Argumentos de Venta:\n" + d.argumentosVenta.map(h => `• ${h}`).join("\n")
-                : "";
-            const report = [
-                `Producto: ${d.nombre || '-'}`,
-                `Precio Worten Canarias: ${d.precio || '-'}`,
-                `EAN: ${d.ean || '-'}`,
-                `SKU / SKUP: ${d.sku || '-'}`,
-                `Peso: ${d.peso || '-'}`,
-                `Alto: ${d.alto || '-'}`,
-                `Ancho: ${d.ancho || '-'}`,
-                `Profundidad: ${d.profundidad || '-'}`,
-                d.productUrl ? `Ficha Worten Canarias: ${d.productUrl}` : null
-            ].filter(Boolean).join('\n') + highlightsText;
-
-            copyTextSilently(report);
-            showToast("Ficha completa copiada al portapapeles", "success");
-        }
-
-        function copyTextSilently(text) {
             const tempInput = document.createElement("textarea");
-            tempInput.value = text;
+            tempInput.value = code;
             tempInput.style.position = "fixed";
             tempInput.style.opacity = "0";
             document.body.appendChild(tempInput);
             tempInput.select();
             try {
                 document.execCommand("copy");
+                showToast(`Código ${code} copiado`, "success");
             } catch (err) {
-                console.error("Error al copiar texto:", err);
+                showToast("No se pudo copiar el código", "error");
             }
             document.body.removeChild(tempInput);
-        }
-
-        function closeEanbotModal() {
-            const modal = document.getElementById('eanbot-modal');
-            if (modal) {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-            }
         }
 
         function showToast(msg, type = "success") {
