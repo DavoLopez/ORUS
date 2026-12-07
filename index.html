@@ -847,7 +847,7 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
         }
 
         async function fetchUnifiedWortenAndSpecs(code, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
             const prompt = `Eres EANBOT, el asesor rápido de tienda de Worten Canarias (canarias.worten.es).
 Busca el producto con EAN o SKU "${code}" prioritariamente en site:canarias.worten.es y en la ficha oficial del fabricante.
 
@@ -884,15 +884,18 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
                     contents: [{ parts: [{ text: prompt }] }],
                     tools: [{ google_search: {} }],
                     generationConfig: {
-                        temperature: 0.0,
-                        thinkingConfig: { thinkingBudget: 0 }
+                        temperature: 0.0
                     }
                 })
             });
 
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok) {
+                const errBody = await res.text().catch(() => "");
+                throw new Error(`HTTP ${res.status}: ${errBody}`);
+            }
             const data = await res.json();
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+            const parts = data?.candidates?.[0]?.content?.parts || [];
+            const text = parts.map(p => p.text || "").join("\n") || "{}";
             const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
             const sources = groundingChunks.map(c => c.web).filter(Boolean);
 
