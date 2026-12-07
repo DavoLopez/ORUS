@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORUS • Lector EAN & Worten Canarias</title>
+    <!-- Favicon con el icono oficial de ORUS (Ojo de Horus blanco sobre fondo rojo) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='2' y='2' width='96' height='96' rx='18' fill='%23ea2828'/%3E%3Cpath d='M8 22 C 26 35, 44 20, 62 21 C 74 21, 84 26, 92 33 C 94 35, 92 39, 89 37 C 81 31, 72 27, 61 27 C 44 26, 25 40, 8 22 Z' fill='%23ffffff'/%3E%3Cpath d='M8 36 C 18 46, 30 46, 40 41 C 52 34, 68 33, 81 42 L 90 45 L 90 50 L 79 49 C 69 55, 54 56, 41 48 C 28 53, 15 51, 8 36 Z M 43 44 C 54 51, 68 50, 77 44 C 66 38, 53 39, 43 44 Z' fill='%23ffffff'/%3E%3Ccircle cx='59' cy='42.5' r='6.5' fill='%23ffffff'/%3E%3Cpath d='M65 52 L 66 86 L 73 67 L 70 51 Z' fill='%23ffffff'/%3E%3Cpath d='M62 52 C 52 66, 38 78, 24 76 C 14 74, 12 63, 18 56 C 23 51, 31 53, 32 59 C 33 63, 29 66, 26 64 C 24 62, 26 59, 28 60 C 27 57, 22 57, 20 61 C 18 65, 20 71, 26 71 C 37 72, 49 61, 57 50 Z' fill='%23ffffff'/%3E%3C/svg%3E">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería html5-qrcode para escaneo de códigos de barras -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js para el sonido de captura -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        #reader video {
+            object-fit: cover !important;
+            border-radius: 1rem !important;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        @keyframes scanline {
+            0% { top: 18%; opacity: 0.25; }
+            50% { top: 82%; opacity: 1; }
+            100% { top: 18%; opacity: 0.25; }
+        }
+        .laser-line {
+            position: absolute;
+            left: 10%;
+            right: 10%;
+            height: 2px;
+            background: #f59e0b;
+            box-shadow: 0 0 10px 2px rgba(245, 158, 11, 0.75);
+            animation: scanline 2.4s infinite ease-in-out;
+            pointer-events: none;
+            z-index: 20;
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.95) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal {
+            animation: modalIn 0.22s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-amber-500 selection:text-slate-950">
+
+    <!-- Cabecera ORUS -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 sticky top-0 z-30">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <!-- Icono oficial ORUS -->
+                <div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-red-600/25 shrink-0">
+                    <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="100" height="100" rx="18" fill="#ea2828"/>
+                        <!-- Ceja -->
+                        <path d="M8 22 C 26 35, 44 20, 62 21 C 74 21, 84 26, 92 33 C 94 35, 92 39, 89 37 C 81 31, 72 27, 61 27 C 44 26, 25 40, 8 22 Z" fill="#ffffff"/>
+                        <!-- Contorno del ojo y cola izquierda/derecha -->
+                        <path d="M8 36 C 18 46, 30 46, 40 41 C 52 34, 68 33, 81 42 L 90 45 L 90 50 L 79 49 C 69 55, 54 56, 41 48 C 28 53, 15 51, 8 36 Z M 43 44 C 54 51, 68 50, 77 44 C 66 38, 53 39, 43 44 Z" fill="#ffffff"/>
+                        <!-- Pupila -->
+                        <circle cx="59" cy="42.5" r="6.5" fill="#ffffff"/>
+                        <!-- Lágrima vertical -->
+                        <path d="M65 52 L 66 86 L 73 67 L 70 51 Z" fill="#ffffff"/>
+                        <!-- Espiral inferior -->
+                        <path d="M62 52 C 52 66, 38 78, 24 76 C 14 74, 12 63, 18 56 C 23 51, 31 53, 32 59 C 33 63, 29 66, 26 64 C 24 62, 26 59, 28 60 C 27 57, 22 57, 20 61 C 18 65, 20 71, 26 71 C 37 72, 49 61, 57 50 Z" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg tracking-wider text-white leading-none">ORUS</h1>
+                    <p class="text-[11px] text-slate-400 mt-1">Visión EAN • Worten Canarias</p>
+                </div>
+            </div>
+            <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                Iniciando...
+            </span>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="w-full max-w-md mx-auto px-4 py-3.5 sm:py-5 flex flex-col gap-3">
+
+        <!-- Visor de Cámara Automático -->
+        <section class="relative w-full aspect-[16/11] sm:aspect-[4/3] bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl flex items-center justify-center">
+            <div id="reader" class="w-full h-full"></div>
+            <div id="laser" class="laser-line hidden"></div>
+
+            <!-- Estado mientras la cámara inicia o si está restringida en el entorno -->
+            <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-900/95 z-10">
+                <div class="w-14 h-14 rounded-2xl overflow-hidden shadow-lg shadow-red-600/20 mb-3 animate-pulse">
+                    <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="100" height="100" rx="18" fill="#ea2828"/>
+                        <path d="M8 22 C 26 35, 44 20, 62 21 C 74 21, 84 26, 92 33 C 94 35, 92 39, 89 37 C 81 31, 72 27, 61 27 C 44 26, 25 40, 8 22 Z" fill="#ffffff"/>
+                        <path d="M8 36 C 18 46, 30 46, 40 41 C 52 34, 68 33, 81 42 L 90 45 L 90 50 L 79 49 C 69 55, 54 56, 41 48 C 28 53, 15 51, 8 36 Z M 43 44 C 54 51, 68 50, 77 44 C 66 38, 53 39, 43 44 Z" fill="#ffffff"/>
+                        <circle cx="59" cy="42.5" r="6.5" fill="#ffffff"/>
+                        <path d="M65 52 L 66 86 L 73 67 L 70 51 Z" fill="#ffffff"/>
+                        <path d="M62 52 C 52 66, 38 78, 24 76 C 14 74, 12 63, 18 56 C 23 51, 31 53, 32 59 C 33 63, 29 66, 26 64 C 24 62, 26 59, 28 60 C 27 57, 22 57, 20 61 C 18 65, 20 71, 26 71 C 37 72, 49 61, 57 50 Z" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <p id="placeholder-title" class="text-sm text-slate-200 font-semibold">Activando cámara...</p>
+                <p id="placeholder-desc" class="text-xs text-slate-400 mt-1 max-w-xs">Apunta al código de barras o usa el botón de imagen si prefieres subir una foto.</p>
+            </div>
+        </section>
+
+        <!-- Selector de lente (solo aparece si el móvil tiene varias cámaras traseras) -->
+        <div id="camera-selector-container" class="hidden">
+            <select id="camera-select" onchange="switchCamera()" class="w-full bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500">
+                <option value="">Seleccionar lente...</option>
+            </select>
+        </div>
+
+        <!-- Dos únicos botones redondeados junto a la pantalla lectora -->
+        <div class="grid grid-cols-2 gap-2.5">
+            <!-- Botón 1: Icono de código de barras (Capturar EAN) -->
+            <button 
+                id="btn-capture" 
+                onclick="captureCurrentBarcode()" 
+                title="Capturar EAN"
+                aria-label="Capturar EAN"
+                class="h-12 sm:h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.97] text-slate-950 font-bold shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center"
+            >
+                <!-- Icono Código de Barras -->
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 6v12M7 6v12M10 6v12M14 6v12M17 6v12M21 6v12"></path>
+                </svg>
+            </button>
+
+            <!-- Botón 2: Icono de imagen (Subir foto del EAN) -->
+            <label 
+                for="barcode-file-input" 
+                title="Subir foto del EAN"
+                aria-label="Subir foto del EAN"
+                class="h-12 sm:h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.97] border border-slate-700/90 text-slate-200 font-semibold shadow-lg transition-all flex items-center justify-center cursor-pointer"
+            >
+                <!-- Icono Imagen -->
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                </svg>
+            </label>
+            <input type="file" id="barcode-file-input" accept="image/*" capture="environment" class="hidden" onchange="scanFromImageFile(event)">
+        </div>
+
+        <!-- Campo de texto dual (Refleja EAN capturado o permite escribirlo manualmente) + Botón Copiar + Botón Robot EANBOT -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2">
+            <div class="flex items-center justify-between px-1">
+                <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN</label>
+                <span id="format-badge" class="text-[11px] text-amber-400/90 font-mono hidden">EAN-13</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Campo de texto editable / receptor de escaneo -->
+                <input 
+                    type="text" 
+                    id="barcode-result" 
+                    inputmode="numeric"
+                    oninput="handleManualEanInput()"
+                    placeholder="EAN capturado o manual..." 
+                    class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center focus:outline-none focus:border-amber-500/60 transition-colors"
+                >
+
+                <!-- Botón con icono de Copiar -->
+                <button 
+                    id="btn-copy" 
+                    onclick="copyCode()" 
+                    disabled
+                    title="Copiar EAN"
+                    aria-label="Copiar EAN"
+                    class="w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+                    </svg>
+                </button>
+
+                <!-- Botón con icono de Robot (EANBOT) -->
+                <button 
+                    id="btn-anbot" 
+                    onclick="runEanbotAgent()" 
+                    disabled
+                    title="Activar EANBOT"
+                    aria-label="Activar EANBOT"
+                    class="w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50"
+                >
+                    <!-- Icono Robot -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m-5 4h10a2 2 0 012 2v7a2 2 0 01-2 2H7a2 2 0 01-2-2v-7a2 2 0 012-2zm2 4h.01M15 12h.01M9 16h6M3 12h2m14 0h2"></path>
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- Enlace Directo a Worten Canarias -->
+        <section>
+            <a 
+                id="worten-link"
+                href="https://www.canarias.worten.es/" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between group"
+            >
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-black text-base">
+                        W
+                    </div>
+                    <div class="text-left">
+                        <span class="block text-sm font-bold leading-tight">Worten Canarias</span>
+                        <span id="worten-subtext" class="block text-[11px] text-red-100 font-normal">Abrir catálogo oficial</span>
+                    </div>
+                </div>
+                <svg class="w-5 h-5 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+            </a>
+        </section>
+
+    </main>
+
+    <!-- POPUP MODAL PROFESIONAL DE EANBOT -->
+    <div id="eanbot-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700/90 rounded-3xl max-w-md w-full shadow-2xl overflow-hidden animate-modal flex flex-col max-h-[90vh]">
+            
+            <!-- Cabecera del Popup -->
+            <div class="px-5 py-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m-5 4h10a2 2 0 012 2v7a2 2 0 01-2 2H7a2 2 0 01-2-2v-7a2 2 0 012-2zm2 4h.01M15 12h.01M9 16h6"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold text-white leading-tight">EANBOT • Ficha Técnica</h2>
+                        <p id="anbot-status" class="text-[11px] text-indigo-300 font-medium">Worten Canarias</p>
+                    </div>
+                </div>
+                <button onclick="closeEanbotModal()" aria-label="Cerrar ventana" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Cuerpo del Popup (con scroll interno si hace falta) -->
+            <div class="p-5 overflow-y-auto flex-grow">
+                
+                <!-- Estado de Carga -->
+                <div id="anbot-loading" class="hidden py-8 flex flex-col items-center text-center gap-3">
+                    <div class="w-11 h-11 border-4 border-indigo-500/25 border-t-indigo-500 rounded-full animate-spin"></div>
+                    <p id="anbot-step-text" class="text-sm text-slate-200 font-semibold">Consultando Worten Canarias...</p>
+                    <p class="text-xs text-slate-400 max-w-xs">Extrayendo precio, SKU, peso, dimensiones y tarifas de garantía aplicable</p>
+                </div>
+
+                <!-- Resultados Estructurados -->
+                <div id="anbot-results" class="hidden flex flex-col gap-3.5 text-sm">
+                    <!-- Producto y Precio -->
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/90">
+                        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Artículo en Catálogo</span>
+                        <p id="res-nombre" class="font-bold text-white text-base leading-snug mt-0.5">-</p>
+                        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-baseline justify-between">
+                            <span class="text-xs text-slate-400">PVP Worten Canarias</span>
+                            <span id="res-precio" class="text-2xl font-extrabold text-emerald-400">-</span>
+                        </div>
+                    </div>
+
+                    <!-- Tabla limpia de Especificaciones -->
+                    <div class="bg-slate-950 rounded-2xl border border-slate-800/90 divide-y divide-slate-800/80 overflow-hidden">
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">Código EAN</span>
+                            <span id="res-ean" class="font-mono font-bold text-slate-100">-</span>
+                        </div>
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">SKU / SKUP</span>
+                            <span id="res-sku" class="font-mono font-bold text-slate-100">-</span>
+                        </div>
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">Peso</span>
+                            <span id="res-peso" class="font-semibold text-slate-100">-</span>
+                        </div>
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">Alto</span>
+                            <span id="res-alto" class="font-semibold text-slate-100">-</span>
+                        </div>
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">Ancho</span>
+                            <span id="res-ancho" class="font-semibold text-slate-100">-</span>
+                        </div>
+                        <div class="px-4 py-2.5 flex justify-between items-center text-xs">
+                            <span class="text-slate-400">Profundidad</span>
+                            <span id="res-profundidad" class="font-semibold text-slate-100">-</span>
+                        </div>
+                    </div>
+
+                    <!-- Bloque de Garantías -->
+                    <div class="bg-indigo-950/25 rounded-2xl border border-indigo-500/30 p-3.5 flex flex-col gap-2">
+                        <span class="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">Garantías Adicionales Aplicables</span>
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-slate-300">Garantía Adicional 1 Año</span>
+                            <span id="res-garantia-1" class="font-bold text-white">-</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-slate-300">Garantía Adicional 3 Años</span>
+                            <span id="res-garantia-3" class="font-bold text-white">-</span>
+                        </div>
+                    </div>
+
+                    <!-- Fuentes verificadas -->
+                    <div id="res-sources" class="text-[11px] text-slate-500 hidden px-1"></div>
+                </div>
+            </div>
+
+            <!-- Pie del Popup con Acciones -->
+            <div id="anbot-footer" class="hidden px-5 py-3.5 bg-slate-950/70 border-t border-slate-800 flex gap-2.5">
+                <button onclick="copyFullReport()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/20">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                    </svg>
+                    Copiar Ficha Completa
+                </button>
+                <button onclick="closeEanbotModal()" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-all">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-white px-5 py-3 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-semibold opacity-0 pointer-events-none transition-all duration-300 z-50 translate-y-4">
+        <span id="toast-icon" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="toast-message">Mensaje</span>
+    </div>
+
+    <script>
+        let html5QrCode = null;
+        let isScanning = false;
+        let liveDetectedCode = "";
+        let liveDetectedFormat = "";
+        let lastFrameTime = 0;
+        let availableCameras = [];
+        let lastAnbotData = null;
+
+        // Elementos del DOM
+        const btnCapture = document.getElementById('btn-capture');
+        const placeholder = document.getElementById('camera-placeholder');
+        const placeholderTitle = document.getElementById('placeholder-title');
+        const placeholderDesc = document.getElementById('placeholder-desc');
+        const cameraSelectorContainer = document.getElementById('camera-selector-container');
+        const cameraSelect = document.getElementById('camera-select');
+        const laser = document.getElementById('laser');
+        const statusBadge = document.getElementById('status-badge');
+        const barcodeInput = document.getElementById('barcode-result');
+        const formatBadge = document.getElementById('format-badge');
+        const btnCopy = document.getElementById('btn-copy');
+        const btnAnbot = document.getElementById('btn-anbot');
+        const eanbotModal = document.getElementById('eanbot-modal');
+        const anbotLoading = document.getElementById('anbot-loading');
+        const anbotResults = document.getElementById('anbot-results');
+        const anbotFooter = document.getElementById('anbot-footer');
+        const anbotStepText = document.getElementById('anbot-step-text');
+        const anbotStatus = document.getElementById('anbot-status');
+        const wortenLink = document.getElementById('worten-link');
+        const wortenSubtext = document.getElementById('worten-subtext');
+
+        // Encender cámara automáticamente al abrir ORUS
+        window.addEventListener('DOMContentLoaded', () => {
+            startScanner();
+        });
+
+        function playBeep() {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    const synth = new Tone.Synth().toDestination();
+                    synth.triggerAttackRelease("C6", "16n");
+                }
+            } catch (e) {}
+        }
+
+        function showToast(message, type = "success") {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMessage.textContent = message;
+            toastIcon.className = type === "error"
+                ? "w-2.5 h-2.5 rounded-full bg-red-400"
+                : "w-2.5 h-2.5 rounded-full bg-emerald-400";
+
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2600);
+        }
+
+        async function populateCameras() {
+            try {
+                const devices = await Html5Qrcode.getCameras();
+                if (devices && devices.length > 0) {
+                    availableCameras = devices;
+                    cameraSelect.innerHTML = '';
+                    let backCameraId = null;
+
+                    devices.forEach((device, index) => {
+                        const option = document.createElement('option');
+                        option.value = device.id;
+                        const label = device.label || `Lente ${index + 1}`;
+                        option.textContent = label;
+                        cameraSelect.appendChild(option);
+
+                        if (/back|rear|trasera|environment/i.test(label)) {
+                            backCameraId = device.id;
+                        }
+                    });
+
+                    if (devices.length > 1) {
+                        cameraSelectorContainer.classList.remove('hidden');
+                        if (backCameraId) {
+                            cameraSelect.value = backCameraId;
+                        }
+                    }
+                    return backCameraId || devices[devices.length - 1].id;
+                }
+            } catch (e) {
+                console.warn("No se pudieron enumerar lentes:", e);
+            }
+            return null;
+        }
+
+        // Activación automática de la cámara
+        async function startScanner(forcedCameraId = null) {
+            if (isScanning) return;
+
+            if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+                placeholderTitle.textContent = "Requiere conexión HTTPS";
+                placeholderDesc.textContent = "Abre ORUS mediante HTTPS para usar la cámara o sube una foto del EAN.";
+                statusBadge.textContent = "Sin HTTPS";
+                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-red-500/20 text-red-300 border border-red-500/30";
+                return;
+            }
+
+            try {
+                if (!html5QrCode) {
+                    html5QrCode = new Html5Qrcode("reader");
+                }
+
+                const config = {
+                    fps: 15,
+                    qrbox: function(viewfinderWidth, viewfinderHeight) {
+                        const width = Math.min(Math.floor(viewfinderWidth * 0.8), 280);
+                        const height = Math.min(Math.floor(viewfinderHeight * 0.45), 150);
+                        return { width: Math.max(width, 180), height: Math.max(height, 100) };
+                    },
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39
+                    ]
+                };
+
+                const cameraConstraint = forcedCameraId ? forcedCameraId : { facingMode: "environment" };
+
+                try {
+                    await html5QrCode.start(cameraConstraint, config, onLiveDetect, onScanFailure);
+                } catch (primaryErr) {
+                    const fallbackId = await populateCameras();
+                    if (fallbackId) {
+                        await html5QrCode.start(fallbackId, config, onLiveDetect, onScanFailure);
+                    } else {
+                        await html5QrCode.start({ facingMode: "user" }, config, onLiveDetect, onScanFailure);
+                    }
+                }
+
+                await populateCameras();
+
+                isScanning = true;
+                placeholder.classList.add('hidden');
+                laser.classList.remove('hidden');
+
+                statusBadge.textContent = "Activa";
+                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+
+            } catch (err) {
+                console.error("Error al iniciar cámara:", err);
+                const isIframeBlocked = (window.self !== window.top) && /NotAllowedError|Permission|denied|policy/i.test(String(err));
+                statusBadge.textContent = isIframeBlocked ? "Vista previa" : "Sin permiso";
+                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
+                placeholderTitle.textContent = isIframeBlocked
+                    ? "Cámara bloqueada por vista previa"
+                    : "Permiso de cámara bloqueado";
+                placeholderDesc.textContent = "Usa el botón de imagen para subir una foto del código o escribe el EAN directamente abajo.";
+            }
+        }
+
+        async function switchCamera() {
+            const selectedId = cameraSelect.value;
+            if (!selectedId || !html5QrCode) return;
+            try {
+                if (isScanning) {
+                    await html5QrCode.stop();
+                    isScanning = false;
+                }
+                await startScanner(selectedId);
+            } catch (e) {
+                showToast("No se pudo cambiar de lente", "error");
+            }
+        }
+
+        function onLiveDetect(decodedText, decodedResult) {
+            liveDetectedCode = decodedText;
+            liveDetectedFormat = decodedResult?.result?.format?.formatName || "EAN";
+            lastFrameTime = Date.now();
+
+            // Resaltar visualmente el botón de captura cuando hay un código enfocado
+            btnCapture.classList.remove('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950');
+            btnCapture.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950', 'ring-2', 'ring-emerald-300/60');
+        }
+
+        setInterval(() => {
+            if (isScanning && liveDetectedCode && (Date.now() - lastFrameTime > 900)) {
+                liveDetectedCode = "";
+                btnCapture.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'ring-2', 'ring-emerald-300/60');
+                btnCapture.classList.add('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950');
+            }
+        }, 400);
+
+        function onScanFailure(error) {
+            // Ignorar frames sin código
+        }
+
+        // Botón 1: Capturar EAN detectado por la cámara
+        function captureCurrentBarcode() {
+            if (!liveDetectedCode) {
+                showToast("Enfoca un código de barras o sube una foto", "error");
+                return;
+            }
+
+            playBeep();
+            if (navigator.vibrate) navigator.vibrate(100);
+
+            applyCapturedEan(liveDetectedCode, liveDetectedFormat);
+            showToast(`EAN ${liveDetectedCode} capturado`);
+        }
+
+        // Botón 2: Subir foto del EAN si la cámara no logra leerlo
+        async function scanFromImageFile(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            try {
+                showToast("Analizando imagen...");
+                const fileScanner = new Html5Qrcode("reader-file-temp", false);
+                const result = await fileScanner.scanFileV2(file, true);
+                const code = result.decodedText;
+                const format = result?.result?.format?.formatName || "EAN";
+
+                playBeep();
+                applyCapturedEan(code, format);
+                showToast(`EAN ${code} leído desde foto`);
+                fileScanner.clear();
+            } catch (err) {
+                console.error("Error leyendo foto:", err);
+                showToast("No se detectó ningún código en la imagen", "error");
+            } finally {
+                event.target.value = "";
+            }
+        }
+
+        // Reflejar EAN en el campo de texto y habilitar botones Copiar y EANBOT
+        function applyCapturedEan(code, format = "EAN") {
+            barcodeInput.value = code;
+            formatBadge.textContent = format;
+            formatBadge.classList.remove('hidden');
+            enableActionButtons(code);
+        }
+
+        // Permitir escritura manual en el mismo campo de texto
+        function handleManualEanInput() {
+            const val = barcodeInput.value.trim();
+            if (val.length >= 4) {
+                formatBadge.textContent = "MANUAL";
+                formatBadge.classList.remove('hidden');
+                enableActionButtons(val);
+            } else {
+                formatBadge.classList.add('hidden');
+                disableActionButtons();
+            }
+        }
+
+        function enableActionButtons(code) {
+            btnCopy.disabled = false;
+            btnCopy.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-lg shadow-emerald-600/20 cursor-pointer";
+
+            btnAnbot.disabled = false;
+            btnAnbot.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/25 cursor-pointer";
+
+            wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
+            wortenSubtext.textContent = `Buscar ${code} en Worten Canarias`;
+        }
+
+        function disableActionButtons() {
+            btnCopy.disabled = true;
+            btnCopy.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+
+            btnAnbot.disabled = true;
+            btnAnbot.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+
+            wortenLink.href = "https://www.canarias.worten.es/";
+            wortenSubtext.textContent = "Abrir catálogo oficial";
+        }
+
+        function copyTextSilently(text) {
+            try {
+                const tempInput = document.createElement('input');
+                tempInput.value = text;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                tempInput.setSelectionRange(0, 99999);
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // Botón Copiar EAN
+        function copyCode() {
+            const code = barcodeInput.value.trim();
+            if (!code) return;
+
+            if (copyTextSilently(code)) {
+                showToast(`EAN ${code} copiado`);
+            } else {
+                showToast("No se pudo copiar automáticamente", "error");
+            }
+        }
+
+        // Control del Popup Modal de EANBOT
+        function openEanbotModal() {
+            eanbotModal.classList.remove('hidden');
+            eanbotModal.classList.add('flex');
+        }
+
+        function closeEanbotModal() {
+            eanbotModal.classList.add('hidden');
+            eanbotModal.classList.remove('flex');
+        }
+
+        // Cerrar modal al tocar fuera de la tarjeta
+        eanbotModal.addEventListener('click', (e) => {
+            if (e.target === eanbotModal) {
+                closeEanbotModal();
+            }
+        });
+
+        // Agente Automatizado EANBOT (abre popup y extrae ficha técnica de Worten Canarias)
+        async function runEanbotAgent() {
+            const ean = barcodeInput.value.trim();
+            if (!ean) return;
+
+            copyTextSilently(ean);
+
+            // Abrir popup y mostrar estado de carga
+            openEanbotModal();
+            anbotLoading.classList.remove('hidden');
+            anbotResults.classList.add('hidden');
+            anbotFooter.classList.add('hidden');
+            anbotStatus.textContent = "Analizando catálogo...";
+            anbotStepText.textContent = `Buscando EAN ${ean} en canarias.worten.es...`;
+
+            btnAnbot.disabled = true;
+
+            try {
+                const productData = await fetchWortenProductWithGemini(ean);
+                lastAnbotData = productData;
+
+                // Rellenar los campos del popup limpio y ordenado
+                document.getElementById('res-nombre').textContent = productData.nombre || "Producto no encontrado en catálogo";
+                document.getElementById('res-precio').textContent = productData.precio || "No disponible";
+                document.getElementById('res-ean').textContent = productData.ean || ean;
+                document.getElementById('res-sku').textContent = productData.sku || "No especificado";
+                document.getElementById('res-peso').textContent = productData.peso || "No especificado";
+                document.getElementById('res-alto').textContent = productData.alto || "-";
+                document.getElementById('res-ancho').textContent = productData.ancho || "-";
+                document.getElementById('res-profundidad').textContent = productData.profundidad || "-";
+                document.getElementById('res-garantia-1').textContent = productData.garantia1Ano || "Consultar en ficha";
+                document.getElementById('res-garantia-3').textContent = productData.garantia3Anos || "Consultar en ficha";
+
+                const sourcesDiv = document.getElementById('res-sources');
+                if (productData.sources && productData.sources.length > 0) {
+                    sourcesDiv.innerHTML = "Fuente: " + productData.sources
+                        .slice(0, 2)
+                        .map(s => `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline text-indigo-400 hover:text-indigo-300">${s.title}</a>`)
+                        .join(" • ");
+                    sourcesDiv.classList.remove('hidden');
+                } else {
+                    sourcesDiv.classList.add('hidden');
+                }
+
+                anbotLoading.classList.add('hidden');
+                anbotResults.classList.remove('hidden');
+                anbotFooter.classList.remove('hidden');
+                anbotStatus.textContent = "Datos extraídos";
+                playBeep();
+
+            } catch (err) {
+                console.error("Error en EANBOT:", err);
+                anbotLoading.classList.add('hidden');
+                anbotStatus.textContent = "Error de consulta";
+                closeEanbotModal();
+                showToast("EANBOT no pudo obtener datos. Reintenta.", "error");
+            } finally {
+                btnAnbot.disabled = false;
+            }
+        }
+
+        async function fetchWortenProductWithGemini(ean) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `Eres EANBOT, un agente experto en extracción de datos de productos de Worten Canarias (canarias.worten.es).
+Busca el código EAN proporcionado en Worten Canarias (site:canarias.worten.es o catálogo Worten España/Canarias) y extrae con precisión:
+- nombre: Nombre completo del producto en Worten.
+- precio: Precio actual en euros en Worten Canarias (ej. "499,99 €").
+- ean: El código EAN del producto.
+- sku: El código SKU o SKUP interno de Worten (suele ser un número de 7 u 8 dígitos en la ficha de Worten).
+- peso: Peso del producto con unidad (ej. "12,5 kg").
+- alto: Alto con unidad (ej. "85 cm").
+- ancho: Ancho con unidad (ej. "60 cm").
+- profundidad: Profundidad/fondo con unidad (ej. "55 cm").
+- garantia1Ano: Precio o disponibilidad de la Garantía Adicional de 1 año de Worten para esa categoría y rango de precio.
+- garantia3Anos: Precio o disponibilidad de la Garantía Adicional de 3 años de Worten para esa categoría y rango de precio.
+
+Si algún dato exacto no figura en los resultados, indica "No disponible en ficha".
+Responde ÚNICAMENTE con un objeto JSON válido con las claves exactas: nombre, precio, ean, sku, peso, alto, ancho, profundidad, garantia1Ano, garantia3Anos.`;
+
+            const userQuery = `Busca en Worten Canarias (canarias.worten.es) el producto con código EAN ${ean} y extrae su precio, SKU/SKUP, peso, alto, ancho, profundidad y las tarifas de garantía adicional de 1 año y 3 años aplicables.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            let delay = 1000;
+            for (let attempt = 0; attempt < 4; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+                    const rawText = candidate?.content?.parts?.[0]?.text || "";
+
+                    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+                    if (!jsonMatch) {
+                        throw new Error("Respuesta sin estructura JSON");
+                    }
+
+                    const parsed = JSON.parse(jsonMatch[0]);
+
+                    let sources = [];
+                    const attributions = candidate?.groundingMetadata?.groundingAttributions;
+                    if (attributions) {
+                        sources = attributions
+                            .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
+                            .filter(s => s.uri && s.title);
+                    }
+
+                    return { ...parsed, sources };
+                } catch (e) {
+                    if (attempt === 3) throw e;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function copyFullReport() {
+            if (!lastAnbotData) return;
+            const d = lastAnbotData;
+            const report = [
+                `ORUS • FICHA WORTEN CANARIAS`,
+                `Producto: ${d.nombre}`,
+                `Precio: ${d.precio}`,
+                `EAN: ${d.ean}`,
+                `SKU/SKUP: ${d.sku}`,
+                `Peso: ${d.peso}`,
+                `Dimensiones (Al × An × Pr): ${d.alto} × ${d.ancho} × ${d.profundidad}`,
+                `Garantía Adicional 1 Año: ${d.garantia1Ano}`,
+                `Garantía Adicional 3 Años: ${d.garantia3Anos}`
+            ].join('\n');
+
+            if (copyTextSilently(report)) {
+                showToast("Ficha técnica completa copiada");
+            }
+        }
+    </script>
+    <div id="reader-file-temp" class="hidden"></div>
+</body>
+</html>
