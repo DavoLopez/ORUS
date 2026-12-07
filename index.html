@@ -153,9 +153,10 @@
         </div>
 
         <!-- Campo de texto dual (Refleja EAN capturado o permite escribirlo manualmente) + Botón Copiar + Botón Robot EANBOT -->
+        <!-- Campo de texto dual (Refleja EAN capturado o permite escribir EAN / SKU manualmente) + Botón Copiar + Botón Robot EANBOT -->
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2">
             <div class="flex items-center justify-between px-1">
-                <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN</label>
+                <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN o SKU</label>
                 <span id="format-badge" class="text-[11px] text-amber-400/90 font-mono hidden">EAN-13</span>
             </div>
 
@@ -164,10 +165,9 @@
                 <input 
                     type="text" 
                     id="barcode-result" 
-                    inputmode="numeric"
                     oninput="handleManualEanInput()"
-                    placeholder="EAN capturado o manual..." 
-                    class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center focus:outline-none focus:border-amber-500/60 transition-colors"
+                    placeholder="EAN o SKU manual..." 
+                    class="flex-1 min-w-0 h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 px-3 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
                 >
 
                 <!-- Botón con icono de Copiar -->
@@ -175,8 +175,8 @@
                     id="btn-copy" 
                     onclick="copyCode()" 
                     disabled
-                    title="Copiar EAN"
-                    aria-label="Copiar EAN"
+                    title="Copiar EAN / SKU"
+                    aria-label="Copiar EAN / SKU"
                     class="w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50"
                 >
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -309,7 +309,10 @@
 
                     <!-- Bloque de Garantías -->
                     <div class="bg-indigo-950/25 rounded-2xl border border-indigo-500/30 p-3.5 flex flex-col gap-2">
-                        <span class="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">Garantías Adicionales Aplicables</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">Garantías Adicionales (Tarifa CAN)</span>
+                            <span id="res-garantia-cat" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-500/30 hidden">-</span>
+                        </div>
                         <div class="flex justify-between items-center text-xs">
                             <span class="text-slate-300">Garantía Adicional 1 Año</span>
                             <span id="res-garantia-1" class="font-bold text-white">-</span>
@@ -318,6 +321,17 @@
                             <span class="text-slate-300">Garantía Adicional 3 Años</span>
                             <span id="res-garantia-3" class="font-bold text-white">-</span>
                         </div>
+                    </div>
+
+                    <!-- Bloque de Datos Técnicos Clave y Argumentos de Venta -->
+                    <div class="bg-amber-950/20 rounded-2xl border border-amber-500/30 p-3.5 flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Datos Clave & Argumentos de Venta</span>
+                            <span class="text-[10px] text-amber-300/70 font-medium">Web Oficial</span>
+                        </div>
+                        <ul id="res-highlights" class="flex flex-col gap-1.5 text-xs text-slate-200 list-disc pl-4">
+                            <li>-</li>
+                        </ul>
                     </div>
 
                     <!-- Fuentes verificadas -->
@@ -354,116 +368,346 @@
         let lastFrameTime = 0;
         let availableCameras = [];
         let lastAnbotData = null;
+        const eanbotCache = new Map();
 
-        // Elementos del DOM
-        const btnCapture = document.getElementById('btn-capture');
-        const placeholder = document.getElementById('camera-placeholder');
-        const placeholderTitle = document.getElementById('placeholder-title');
-        const placeholderDesc = document.getElementById('placeholder-desc');
-        const cameraSelectorContainer = document.getElementById('camera-selector-container');
-        const cameraSelect = document.getElementById('camera-select');
-        const laser = document.getElementById('laser');
-        const statusBadge = document.getElementById('status-badge');
-        const barcodeInput = document.getElementById('barcode-result');
-        const formatBadge = document.getElementById('format-badge');
-        const btnCopy = document.getElementById('btn-copy');
-        const btnAnbot = document.getElementById('btn-anbot');
-        const eanbotModal = document.getElementById('eanbot-modal');
-        const anbotLoading = document.getElementById('anbot-loading');
-        const anbotResults = document.getElementById('anbot-results');
-        const anbotFooter = document.getElementById('anbot-footer');
-        const anbotStepText = document.getElementById('anbot-step-text');
-        const anbotStatus = document.getElementById('anbot-status');
-        const wortenLink = document.getElementById('worten-link');
-        const wortenSubtext = document.getElementById('worten-subtext');
+        // Tabla oficial de Garantías Extendidas Worten Canarias (GARANTIAS ORDENADAS.xlsx)
+        // Estructura: { cat, anos, min, max, sku, pvp }
+        const CANARIAS_WARRANTIES_DB = [
+            // AUDIO Y VIDEO
+            { cat: "AUDIO Y VIDEO", anos: 1, min: 0, max: 49.99, sku: "7510178", pvp: "5,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 1, min: 50, max: 99.99, sku: "7510179", pvp: "10,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 1, min: 100, max: 199.99, sku: "7510180", pvp: "15,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 1, min: 200, max: 399.99, sku: "7510181", pvp: "21,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 1, min: 400, max: 1500, sku: "7510182", pvp: "42,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 3, min: 0, max: 49.99, sku: "7510183", pvp: "13,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 3, min: 50, max: 99.99, sku: "7510184", pvp: "26,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 3, min: 100, max: 199.99, sku: "7510185", pvp: "36,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 3, min: 200, max: 399.99, sku: "7510186", pvp: "42,99 €" },
+            { cat: "AUDIO Y VIDEO", anos: 3, min: 400, max: 1500, sku: "7510187", pvp: "104,99 €" },
 
-        // Encender cámara automáticamente al abrir ORUS
-        window.addEventListener('DOMContentLoaded', () => {
-            startScanner();
-        });
+            // CONSOLAS
+            { cat: "CONSOLAS", anos: 1, min: 0, max: 99.99, sku: "7509906", pvp: "10,99 €" },
+            { cat: "CONSOLAS", anos: 1, min: 100, max: 149.99, sku: "7509907", pvp: "16,99 €" },
+            { cat: "CONSOLAS", anos: 1, min: 150, max: 249.99, sku: "7509908", pvp: "19,99 €" },
+            { cat: "CONSOLAS", anos: 1, min: 250, max: 499.99, sku: "7509909", pvp: "28,99 €" },
+            { cat: "CONSOLAS", anos: 1, min: 500, max: 1000, sku: "7509910", pvp: "42,99 €" },
+            { cat: "CONSOLAS", anos: 3, min: 0, max: 99.99, sku: "7509911", pvp: "24,99 €" },
+            { cat: "CONSOLAS", anos: 3, min: 100, max: 149.99, sku: "7509912", pvp: "26,99 €" },
+            { cat: "CONSOLAS", anos: 3, min: 150, max: 249.99, sku: "7509913", pvp: "37,99 €" },
+            { cat: "CONSOLAS", anos: 3, min: 250, max: 499.99, sku: "7509914", pvp: "59,99 €" },
+            { cat: "CONSOLAS", anos: 3, min: 500, max: 1000, sku: "7509915", pvp: "84,99 €" },
 
+            // DESKTOP / AIO / INFORMATICA FIJA
+            { cat: "INFORMATICA FIJA", anos: 1, min: 0, max: 49.99, sku: "7510550", pvp: "13,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 50, max: 99.99, sku: "7510551", pvp: "15,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 100, max: 199.99, sku: "7510552", pvp: "26,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 200, max: 399.99, sku: "7510553", pvp: "31,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 400, max: 599.99, sku: "7510554", pvp: "42,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 600, max: 999.99, sku: "7510555", pvp: "52,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 1000, max: 1499.99, sku: "7510556", pvp: "74,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 1500, max: 2999.99, sku: "7510557", pvp: "84,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 3000, max: 5999.99, sku: "7510558", pvp: "129,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 6000, max: 9999.99, sku: "7510559", pvp: "149,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 1, min: 10000, max: 15000, sku: "7510560", pvp: "199,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 0, max: 49.99, sku: "7510561", pvp: "25,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 50, max: 99.99, sku: "7510562", pvp: "31,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 100, max: 199.99, sku: "7510563", pvp: "41,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 200, max: 399.99, sku: "7510564", pvp: "63,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 400, max: 599.99, sku: "7510565", pvp: "84,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 600, max: 999.99, sku: "7510566", pvp: "104,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 1000, max: 1499.99, sku: "7510567", pvp: "136,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 1500, max: 2999.99, sku: "7510568", pvp: "169,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 3000, max: 5999.99, sku: "7510569", pvp: "229,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 6000, max: 9999.99, sku: "7510570", pvp: "259,99 €" },
+            { cat: "INFORMATICA FIJA", anos: 3, min: 10000, max: 15000, sku: "7510571", pvp: "299,99 €" },
+
+            // DRONE
+            { cat: "DRONE", anos: 1, min: 0, max: 99.99, sku: "7509982", pvp: "9,99 €" },
+            { cat: "DRONE", anos: 1, min: 100, max: 199.99, sku: "7509983", pvp: "19,99 €" },
+            { cat: "DRONE", anos: 1, min: 200, max: 399.99, sku: "7509984", pvp: "29,99 €" },
+            { cat: "DRONE", anos: 1, min: 400, max: 599.99, sku: "7509985", pvp: "39,99 €" },
+            { cat: "DRONE", anos: 1, min: 600, max: 999.99, sku: "7509986", pvp: "49,99 €" },
+            { cat: "DRONE", anos: 1, min: 1000, max: 1499.99, sku: "7509987", pvp: "59,99 €" },
+            { cat: "DRONE", anos: 1, min: 1500, max: 2500, sku: "7509988", pvp: "69,99 €" },
+            { cat: "DRONE", anos: 3, min: 0, max: 99.99, sku: "7509989", pvp: "15,99 €" },
+            { cat: "DRONE", anos: 3, min: 100, max: 199.99, sku: "7509990", pvp: "39,99 €" },
+            { cat: "DRONE", anos: 3, min: 200, max: 399.99, sku: "7509991", pvp: "59,99 €" },
+            { cat: "DRONE", anos: 3, min: 400, max: 599.99, sku: "7509992", pvp: "79,99 €" },
+            { cat: "DRONE", anos: 3, min: 600, max: 999.99, sku: "7509993", pvp: "99,99 €" },
+            { cat: "DRONE", anos: 3, min: 1000, max: 1499.99, sku: "7509994", pvp: "119,99 €" },
+            { cat: "DRONE", anos: 3, min: 1500, max: 2500, sku: "7509995", pvp: "139,99 €" },
+
+            // TELEFONIA FIJA
+            { cat: "TELEFONIA FIJA", anos: 1, min: 0, max: 16.99, sku: "7510654", pvp: "2,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 1, min: 17, max: 24.99, sku: "7510655", pvp: "3,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 1, min: 25, max: 49.99, sku: "7510656", pvp: "5,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 1, min: 50, max: 99.99, sku: "7510657", pvp: "10,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 1, min: 100, max: 200, sku: "7510658", pvp: "21,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 3, min: 0, max: 16.99, sku: "7510659", pvp: "4,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 3, min: 17, max: 24.99, sku: "7510660", pvp: "6,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 3, min: 25, max: 49.99, sku: "7510661", pvp: "10,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 3, min: 50, max: 99.99, sku: "7510662", pvp: "17,99 €" },
+            { cat: "TELEFONIA FIJA", anos: 3, min: 100, max: 200, sku: "7510663", pvp: "30,99 €" },
+
+            // FOTOGRAFIA
+            { cat: "FOTOGRAFIA", anos: 1, min: 0, max: 99.99, sku: "7510286", pvp: "10,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 100, max: 199.99, sku: "7510287", pvp: "15,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 200, max: 399.99, sku: "7510288", pvp: "21,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 400, max: 699.99, sku: "7510289", pvp: "31,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 700, max: 999.99, sku: "7510290", pvp: "42,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 1000, max: 1499.99, sku: "7510291", pvp: "63,99 €" },
+            { cat: "FOTOGRAFIA", anos: 1, min: 1500, max: 5000, sku: "7510292", pvp: "84,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 0, max: 99.99, sku: "7510293", pvp: "21,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 100, max: 199.99, sku: "7510294", pvp: "31,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 200, max: 399.99, sku: "7510295", pvp: "42,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 400, max: 699.99, sku: "7510296", pvp: "63,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 700, max: 999.99, sku: "7510297", pvp: "94,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 1000, max: 1499.99, sku: "7510298", pvp: "136,99 €" },
+            { cat: "FOTOGRAFIA", anos: 3, min: 1500, max: 5000, sku: "7510299", pvp: "158,99 €" },
+
+            // GRANDES ELECTRODOMÉSTICOS (GAE)
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 0, max: 99.99, sku: "7509750", pvp: "10,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 100, max: 199.99, sku: "7509751", pvp: "15,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 200, max: 399.99, sku: "7509752", pvp: "20,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 400, max: 599.99, sku: "7509753", pvp: "30,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 600, max: 999.99, sku: "7509754", pvp: "42,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 1000, max: 1499.99, sku: "7509755", pvp: "52,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 1500, max: 2499.99, sku: "7509756", pvp: "84,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 2500, max: 3499.99, sku: "7509757", pvp: "137,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 3500, max: 4999.99, sku: "7509758", pvp: "179,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 1, min: 5000, max: 10000, sku: "7509759", pvp: "219,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 0, max: 99.99, sku: "7509760", pvp: "19,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 100, max: 199.99, sku: "7509761", pvp: "29,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 200, max: 299.99, sku: "7509762", pvp: "44,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 300, max: 399.99, sku: "7509763", pvp: "54,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 400, max: 449.99, sku: "7509764", pvp: "64,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 450, max: 499.99, sku: "7509765", pvp: "69,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 500, max: 549.99, sku: "7509766", pvp: "74,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 550, max: 599.99, sku: "7509767", pvp: "79,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 600, max: 699.99, sku: "7509768", pvp: "84,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 700, max: 799.99, sku: "7509769", pvp: "89,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 800, max: 899.99, sku: "7509770", pvp: "94,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 900, max: 999.99, sku: "7509771", pvp: "99,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1000, max: 1099.99, sku: "7509772", pvp: "104,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1100, max: 1199.99, sku: "7509773", pvp: "109,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1200, max: 1299.99, sku: "7509774", pvp: "114,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1300, max: 1399.99, sku: "7509775", pvp: "119,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1400, max: 1499.99, sku: "7509776", pvp: "124,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1500, max: 1599.99, sku: "7509777", pvp: "134,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1600, max: 1699.99, sku: "7509778", pvp: "139,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1700, max: 1799.99, sku: "7509779", pvp: "144,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1800, max: 1899.99, sku: "7509780", pvp: "149,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 1900, max: 1999.99, sku: "7509781", pvp: "154,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 2000, max: 2499.99, sku: "7509782", pvp: "159,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 2500, max: 3499.99, sku: "7509783", pvp: "210,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 3500, max: 4999.99, sku: "7509784", pvp: "269,99 €" },
+            { cat: "GRANDES ELECTRODOMESTICOS", anos: 3, min: 5000, max: 10000, sku: "7509785", pvp: "299,99 €" },
+
+            // MICROONDAS
+            { cat: "MICROONDAS", anos: 1, min: 0, max: 29.99, sku: "7509862", pvp: "3,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 30, max: 49.99, sku: "7509863", pvp: "5,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 50, max: 99.99, sku: "7509864", pvp: "8,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 100, max: 199.99, sku: "7509865", pvp: "15,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 200, max: 399.99, sku: "7509866", pvp: "31,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 400, max: 999.99, sku: "7509867", pvp: "42,99 €" },
+            { cat: "MICROONDAS", anos: 1, min: 1000, max: 1500, sku: "7509868", pvp: "69,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 0, max: 29.99, sku: "7509869", pvp: "6,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 30, max: 49.99, sku: "7509870", pvp: "10,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 50, max: 99.99, sku: "7509871", pvp: "14,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 100, max: 199.99, sku: "7509872", pvp: "31,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 200, max: 399.99, sku: "7509873", pvp: "63,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 400, max: 999.99, sku: "7509874", pvp: "84,99 €" },
+            { cat: "MICROONDAS", anos: 3, min: 1000, max: 1500, sku: "7509875", pvp: "149,99 €" },
+
+            // MP3/MP4/GPS
+            { cat: "MP3/MP4/GPS", anos: 1, min: 0, max: 49.99, sku: "7510228", pvp: "5,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 50, max: 99.99, sku: "7510229", pvp: "10,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 100, max: 199.99, sku: "7510230", pvp: "15,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 200, max: 399.99, sku: "7510231", pvp: "21,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 400, max: 599.99, sku: "7510232", pvp: "31,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 600, max: 999.99, sku: "7510233", pvp: "36,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 1000, max: 1999.99, sku: "7510234", pvp: "54,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 1, min: 2000, max: 3000, sku: "7510235", pvp: "79,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 0, max: 49.99, sku: "7510236", pvp: "13,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 50, max: 99.99, sku: "7510237", pvp: "26,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 100, max: 199.99, sku: "7510238", pvp: "36,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 200, max: 399.99, sku: "7510239", pvp: "41,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 400, max: 599.99, sku: "7510240", pvp: "68,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 600, max: 999.99, sku: "7510241", pvp: "94,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 1000, max: 1999.99, sku: "7510242", pvp: "109,99 €" },
+            { cat: "MP3/MP4/GPS", anos: 3, min: 2000, max: 3000, sku: "7510243", pvp: "139,99 €" },
+
+            // PEQUEÑOS ELECTRODOMÉSTICOS (PAE)
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 0, max: 19.99, sku: "7510752", pvp: "1,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 20, max: 29.99, sku: "7510753", pvp: "2,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 30, max: 39.99, sku: "7510754", pvp: "3,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 40, max: 49.99, sku: "7510755", pvp: "4,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 50, max: 59.99, sku: "7510756", pvp: "5,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 60, max: 69.99, sku: "7510757", pvp: "6,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 70, max: 79.99, sku: "7510758", pvp: "7,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 80, max: 89.99, sku: "7510759", pvp: "8,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 90, max: 99.99, sku: "7510760", pvp: "9,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 100, max: 199.99, sku: "7510761", pvp: "15,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 200, max: 399.99, sku: "7510762", pvp: "31,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 400, max: 999.99, sku: "7510763", pvp: "42,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 1000, max: 1499.99, sku: "7510764", pvp: "59,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 1, min: 1500, max: 3000, sku: "7510765", pvp: "89,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 0, max: 19.99, sku: "7510766", pvp: "3,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 20, max: 29.99, sku: "7510767", pvp: "5,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 30, max: 39.99, sku: "7510768", pvp: "7,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 40, max: 49.99, sku: "7510769", pvp: "9,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 50, max: 59.99, sku: "7510770", pvp: "11,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 60, max: 69.99, sku: "7510771", pvp: "13,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 70, max: 79.99, sku: "7510772", pvp: "15,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 80, max: 89.99, sku: "7510773", pvp: "17,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 90, max: 99.99, sku: "7510774", pvp: "19,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 100, max: 199.99, sku: "7510775", pvp: "31,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 200, max: 399.99, sku: "7510776", pvp: "63,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 400, max: 999.99, sku: "7510777", pvp: "84,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 1000, max: 1499.99, sku: "7510778", pvp: "129,99 €" },
+            { cat: "PEQUENOS ELECTRODOMESTICOS", anos: 3, min: 1500, max: 3000, sku: "7510779", pvp: "179,99 €" }
+        ];
+
+        function parsePriceToFloat(priceStr) {
+            if (!priceStr) return NaN;
+            const cleaned = String(priceStr)
+                .replace(/[^\d.,]/g, '')
+                .replace(/\.(?=\d{3}(?:[.,]|$))/g, '') // quitar separadores de miles
+                .replace(',', '.');
+            return parseFloat(cleaned);
+        }
+
+        function inferWarrantyCategory(productName, aiCategory) {
+            const text = `${aiCategory || ""} ${productName || ""}`
+                .toUpperCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+
+            if (/MICROONDAS/.test(text)) return "MICROONDAS";
+            if (/CONSOLA|PLAYSTATION|PS5|PS4|XBOX|NINTENDO SWITCH|STEAM DECK/.test(text)) return "CONSOLAS";
+            if (/DRONE|HOVERBOARD|PATINETE/.test(text)) return "DRONE";
+            if (/CAMARA|OBJETIVO|FOTOGRAFIA|REFLEX|MIRRORLESS|GOPRO/.test(text)) return "FOTOGRAFIA";
+            if (/TELEFONO FIJO|INALAMBRICO DECT|TELEFONIA FIJA/.test(text)) return "TELEFONIA FIJA";
+            if (/MP3|MP4|GPS|NAVEGADOR/.test(text)) return "MP3/MP4/GPS";
+            if (/ORDENADOR SOBREMESA|DESKTOP|ALL IN ONE|AIO|TORRE PC|IMAC|MAC MINI/.test(text)) return "INFORMATICA FIJA";
+            if (/FRIGORIFICO|NEVERA|CONGELADOR|LAVADORA|SECADORA|LAVAVAJILLAS|HORNO|PLACA INDUCCION|VITROCERAMICA|CAMPANA EXTRACTORA|AIRE ACONDICIONADO|TERMO ELECTRICO|GRAN ELECTRODOMESTICO|\bGAE\b/.test(text)) {
+                return "GRANDES ELECTRODOMESTICOS";
+            }
+            if (/TELEVISOR|TV\b|OLED|QLED|BARRA DE SONIDO|ALTAVOZ|AURICULAR|HOME CINEMA|PROYECTOR|AUDIO Y VIDEO/.test(text)) {
+                return "AUDIO Y VIDEO";
+            }
+            if (/ASPIRADOR|ROBOT ASPIRADOR|FREIDORA|CAFETERA|PLANCHA|BATIDORA|TOSTADORA|SECADOR DE PELO|AFEITADORA|DEPILADORA|VENTILADOR|CALEFACTOR|PURIFICADOR|PEQUENO ELECTRODOMESTICO|\bPAE\b/.test(text)) {
+                return "PEQUENOS ELECTRODOMESTICOS";
+            }
+            return aiCategory || "";
+        }
+
+        function lookupCanariasWarranties(productName, priceStr, aiCategory) {
+            const price = parsePriceToFloat(priceStr);
+            const category = inferWarrantyCategory(productName, aiCategory);
+            if (!category || isNaN(price)) return null;
+
+            const matches = CANARIAS_WARRANTIES_DB.filter(row => row.cat === category);
+            if (matches.length === 0) return null;
+
+            const g1 = matches.find(r => r.anos === 1 && price >= r.min && price <= r.max);
+            const g3 = matches.find(r => r.anos === 3 && price >= r.min && price <= r.max);
+
+            if (!g1 && !g3) return null;
+
+            return {
+                category,
+                garantia1Ano: g1 ? `${g1.pvp} (SKU ${g1.sku})` : "No aplica en este tramo",
+                garantia3Anos: g3 ? `${g3.pvp} (SKU ${g3.sku})` : "No aplica en este tramo"
+            };
+        }
+
+        // ==========================================
+        // CONTROL DE CÁMARA, ESCANEO Y VISION IA
+        // ==========================================
         function playBeep() {
             try {
                 if (typeof Tone !== 'undefined') {
-                    const synth = new Tone.Synth().toDestination();
-                    synth.triggerAttackRelease("C6", "16n");
-                }
-            } catch (e) {}
-        }
-
-        function showToast(message, type = "success") {
-            const toast = document.getElementById('toast');
-            const toastMessage = document.getElementById('toast-message');
-            const toastIcon = document.getElementById('toast-icon');
-
-            toastMessage.textContent = message;
-            toastIcon.className = type === "error"
-                ? "w-2.5 h-2.5 rounded-full bg-red-400"
-                : "w-2.5 h-2.5 rounded-full bg-emerald-400";
-
-            toast.classList.remove('opacity-0', 'translate-y-4');
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-4');
-            }, 2600);
-        }
-
-        async function populateCameras() {
-            try {
-                const devices = await Html5Qrcode.getCameras();
-                if (devices && devices.length > 0) {
-                    availableCameras = devices;
-                    cameraSelect.innerHTML = '';
-                    let backCameraId = null;
-
-                    devices.forEach((device, index) => {
-                        const option = document.createElement('option');
-                        option.value = device.id;
-                        const label = device.label || `Lente ${index + 1}`;
-                        option.textContent = label;
-                        cameraSelect.appendChild(option);
-
-                        if (/back|rear|trasera|environment/i.test(label)) {
-                            backCameraId = device.id;
-                        }
-                    });
-
-                    if (devices.length > 1) {
-                        cameraSelectorContainer.classList.remove('hidden');
-                        if (backCameraId) {
-                            cameraSelect.value = backCameraId;
-                        }
+                    if (Tone.context.state !== 'running') {
+                        Tone.start();
                     }
-                    return backCameraId || devices[devices.length - 1].id;
+                    const synth = new Tone.Synth().toDestination();
+                    synth.triggerAttackRelease("C6", "0.08");
                 }
             } catch (e) {
-                console.warn("No se pudieron enumerar lentes:", e);
+                console.warn("Audio no disponible:", e);
             }
-            return null;
         }
 
-        // Activación automática de la cámara
-        async function startScanner(forcedCameraId = null) {
-            if (isScanning) return;
+        function setStatusBadge(text, colorType = "neutral") {
+            const badge = document.getElementById('status-badge');
+            if (!badge) return;
+            badge.textContent = text;
+            badge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full border " + (
+                colorType === "active" ? "bg-emerald-950/70 text-emerald-300 border-emerald-700/60" :
+                colorType === "detected" ? "bg-amber-950/80 text-amber-300 border-amber-600/60" :
+                colorType === "error" ? "bg-rose-950/70 text-rose-300 border-rose-700/60" :
+                "bg-slate-800 text-slate-300 border-slate-700"
+            );
+        }
 
-            if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-                placeholderTitle.textContent = "Requiere conexión HTTPS";
-                placeholderDesc.textContent = "Abre ORUS mediante HTTPS para usar la cámara o sube una foto del EAN.";
-                statusBadge.textContent = "Sin HTTPS";
-                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-red-500/20 text-red-300 border border-red-500/30";
-                return;
-            }
+        async function startScanner(preferredCameraId = null) {
+            const placeholder = document.getElementById('camera-placeholder');
+            const titleEl = document.getElementById('placeholder-title');
+            const descEl = document.getElementById('placeholder-desc');
+            const retryBtn = document.getElementById('btn-retry-camera');
+            const laser = document.getElementById('laser');
 
             try {
-                if (!html5QrCode) {
-                    html5QrCode = new Html5Qrcode("reader", { useBarCodeDetectorIfSupported: true });
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error("Cámara no soportada en este navegador o contexto sin HTTPS.");
+                }
+
+                setStatusBadge("Encendiendo...", "neutral");
+                if (titleEl) titleEl.textContent = "Iniciando cámara...";
+
+                if (html5QrCode && isScanning) {
+                    await html5QrCode.stop().catch(() => {});
+                    isScanning = false;
+                }
+
+                html5QrCode = new Html5Qrcode("reader", {
+                    verbose: false,
+                    experimentalFeatures: {
+                        useBarCodeDetectorIfSupported: true
+                    }
+                });
+
+                const cameras = await Html5Qrcode.getCameras();
+                availableCameras = cameras || [];
+
+                if (availableCameras.length === 0) {
+                    throw new Error("No se detectaron cámaras disponibles.");
+                }
+
+                // Poblar selector si hay más de una lente
+                const selectorContainer = document.getElementById('camera-selector-container');
+                const selectEl = document.getElementById('camera-select');
+                if (availableCameras.length > 1 && selectorContainer && selectEl) {
+                    selectorContainer.classList.remove('hidden');
+                    selectEl.innerHTML = availableCameras.map((cam, idx) =>
+                        `<option value="${cam.id}">${cam.label || `Cámara ${idx + 1}`}</option>`
+                    ).join('');
+                }
+
+                let cameraConfig = preferredCameraId;
+                if (!cameraConfig) {
+                    const backCam = availableCameras.find(c => /back|rear|trasera|environment/i.test(c.label));
+                    cameraConfig = backCam ? backCam.id : { facingMode: "environment" };
+                    if (backCam && selectEl) selectEl.value = backCam.id;
                 }
 
                 const config = {
                     fps: 25,
-                    qrbox: function(viewfinderWidth, viewfinderHeight) {
-                        const width = Math.min(Math.floor(viewfinderWidth * 0.85), 320);
-                        const height = Math.min(Math.floor(viewfinderHeight * 0.5), 170);
-                        return { width: Math.max(width, 200), height: Math.max(height, 110) };
+                    qrbox: (viewfinderWidth, viewfinderHeight) => {
+                        const w = Math.floor(viewfinderWidth * 0.84);
+                        const h = Math.floor(viewfinderHeight * 0.45);
+                        return { width: Math.max(w, 200), height: Math.max(h, 90) };
                     },
                     formatsToSupport: [
                         Html5QrcodeSupportedFormats.EAN_13,
@@ -471,595 +715,542 @@
                         Html5QrcodeSupportedFormats.UPC_A,
                         Html5QrcodeSupportedFormats.UPC_E,
                         Html5QrcodeSupportedFormats.CODE_128,
-                        Html5QrcodeSupportedFormats.CODE_39
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.ITF
                     ]
                 };
 
-                const cameraConstraint = forcedCameraId ? forcedCameraId : { facingMode: "environment" };
-
-                try {
-                    await html5QrCode.start(cameraConstraint, config, onLiveDetect, onScanFailure);
-                } catch (primaryErr) {
-                    const fallbackId = await populateCameras();
-                    if (fallbackId) {
-                        await html5QrCode.start(fallbackId, config, onLiveDetect, onScanFailure);
-                    } else {
-                        await html5QrCode.start({ facingMode: "user" }, config, onLiveDetect, onScanFailure);
+                await html5QrCode.start(
+                    cameraConfig,
+                    config,
+                    (decodedText, decodedResult) => {
+                        liveDetectedCode = decodedText.trim();
+                        liveDetectedFormat = decodedResult?.result?.format?.formatName || "EAN-13";
+                        lastFrameTime = Date.now();
+                        setStatusBadge(`Detectado: ${liveDetectedCode}`, "detected");
+                    },
+                    () => {
+                        if (Date.now() - lastFrameTime > 1800 && liveDetectedCode) {
+                            liveDetectedCode = "";
+                            setStatusBadge("Cámara activa", "active");
+                        }
                     }
-                }
-
-                await populateCameras();
+                );
 
                 isScanning = true;
-                placeholder.classList.add('hidden');
-                laser.classList.remove('hidden');
-
-                statusBadge.textContent = "Activa";
-                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                if (placeholder) placeholder.classList.add('hidden');
+                if (laser) laser.classList.remove('hidden');
+                setStatusBadge("Cámara activa", "active");
 
             } catch (err) {
-                console.error("Error al iniciar cámara:", err);
-                const isIframeBlocked = (window.self !== window.top) && /NotAllowedError|Permission|denied|policy/i.test(String(err));
-                statusBadge.textContent = isIframeBlocked ? "Vista previa" : "Sin permiso";
-                statusBadge.className = "px-2.5 py-1 text-[11px] font-medium rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
-                placeholderTitle.textContent = isIframeBlocked
-                    ? "Cámara bloqueada por vista previa"
-                    : "Permiso de cámara bloqueado";
-                placeholderDesc.textContent = "Usa el botón de imagen para subir una foto del código o escribe el EAN directamente abajo.";
+                console.warn("Acceso a cámara restringido o fallido:", err);
+                isScanning = false;
+                setStatusBadge("Modo Manual / Foto", "error");
+                if (placeholder) placeholder.classList.remove('hidden');
+                if (laser) laser.classList.add('hidden');
+                if (titleEl) titleEl.textContent = "Cámara bloqueada o no disponible";
+                if (descEl) descEl.textContent = "Este entorno restringe la cámara en vivo. Puedes subir una foto del código o escribir el EAN/SKU abajo.";
+                if (retryBtn) retryBtn.classList.remove('hidden');
             }
         }
 
-        async function switchCamera() {
-            const selectedId = cameraSelect.value;
-            if (!selectedId || !html5QrCode) return;
-            try {
-                if (isScanning) {
-                    await html5QrCode.stop();
-                    isScanning = false;
-                }
-                await startScanner(selectedId);
-            } catch (e) {
-                showToast("No se pudo cambiar de lente", "error");
+        function switchCamera() {
+            const selectEl = document.getElementById('camera-select');
+            if (selectEl && selectEl.value) {
+                startScanner(selectEl.value);
             }
         }
 
-        function onLiveDetect(decodedText, decodedResult) {
-            liveDetectedCode = decodedText;
-            liveDetectedFormat = decodedResult?.result?.format?.formatName || "EAN";
-            lastFrameTime = Date.now();
-
-            // Resaltar visualmente el botón de captura cuando hay un código enfocado
-            btnCapture.classList.remove('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950');
-            btnCapture.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950', 'ring-2', 'ring-emerald-300/60');
-        }
-
-        setInterval(() => {
-            if (isScanning && liveDetectedCode && (Date.now() - lastFrameTime > 900)) {
-                liveDetectedCode = "";
-                btnCapture.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'ring-2', 'ring-emerald-300/60');
-                btnCapture.classList.add('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950');
-            }
-        }, 400);
-
-        function onScanFailure(error) {
-            // Ignorar frames sin código
-        }
-
-        // Extraer fotograma actual de la cámara en Base64 para reconocimiento visual IA
-        function captureVideoFrameBase64() {
-            const video = document.querySelector('#reader video');
-            if (!video || video.videoWidth === 0 || video.videoHeight === 0) return null;
-
-            const canvas = document.createElement('canvas');
-            const maxDim = 1024;
-            let w = video.videoWidth;
-            let h = video.videoHeight;
-            if (w > maxDim || h > maxDim) {
-                const ratio = Math.min(maxDim / w, maxDim / h);
-                w = Math.round(w * ratio);
-                h = Math.round(h * ratio);
-            }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, w, h);
-            return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-        }
-
-        // Convertir archivo de imagen subido a Base64 optimizado
-        function fileToBase64Resized(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        const canvas = document.createElement('canvas');
-                        const maxDim = 1280;
-                        let w = img.width;
-                        let h = img.height;
-                        if (w > maxDim || h > maxDim) {
-                            const ratio = Math.min(maxDim / w, maxDim / h);
-                            w = Math.round(w * ratio);
-                            h = Math.round(h * ratio);
-                        }
-                        canvas.width = w;
-                        canvas.height = h;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, w, h);
-                        resolve(canvas.toDataURL('image/jpeg', 0.88).split(',')[1]);
-                    };
-                    img.onerror = reject;
-                    img.src = e.target.result;
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-
-        // Reconocimiento visual con Gemini para leer los dígitos impresos debajo del código de barras
-        async function recognizeEanDigitsWithVision(base64Image, mimeType = "image/jpeg") {
+        async function extractDigitsWithGeminiVision(base64Data, mimeType = "image/jpeg") {
             const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            const prompt = `Analiza esta imagen y extrae ÚNICAMENTE el número de código de barras (EAN-13, EAN-8, UPC o código numérico impreso justo debajo de las barras verticales).
-Reglas estrictas:
-- Devuelve solo los dígitos numéricos unidos sin espacios ni guiones (ejemplo: 8412345678901).
-- Si hay varios códigos, prioriza el código EAN principal de producto (8, 12, 13 o 14 dígitos).
-- Si no hay ningún código de barras ni número de producto legible en la imagen, responde exactamente: NONE`;
-
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
             const payload = {
                 contents: [{
-                    role: "user",
                     parts: [
-                        { text: prompt },
                         {
-                            inlineData: {
-                                mimeType: mimeType,
-                                data: base64Image
+                            text: "Lee el código de barras o los dígitos numéricos impresos justo debajo del código de barras en esta imagen (EAN-13, EAN-8, UPC o referencia SKU). Devuelve ÚNICAMENTE el código limpio sin espacios ni explicaciones. Si no hay ningún código legible, responde NONE."
+                        },
+                        {
+                            inline_data: {
+                                mime_type: mimeType,
+                                data: base64Data
                             }
                         }
                     ]
-                }]
+                }],
+                generationConfig: {
+                    temperature: 0.1
+                }
             };
 
-            let delay = 800;
-            for (let attempt = 0; attempt < 3; attempt++) {
-                try {
-                    const response = await fetch(apiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const result = await response.json();
-                    const text = (result.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-                    const digitsMatch = text.match(/\d{8,14}/);
-                    return digitsMatch ? digitsMatch[0] : null;
-                } catch (e) {
-                    if (attempt === 2) return null;
-                    await new Promise(res => setTimeout(res, delay));
-                    delay *= 2;
-                }
-            }
-            return null;
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) return null;
+            const data = await response.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+            const cleaned = rawText.replace(/[^0-9A-Za-z]/g, "");
+            if (!cleaned || cleaned.toUpperCase() === "NONE" || cleaned.length < 5) return null;
+            return cleaned;
         }
 
-        // Botón 1: Capturar EAN (inmediato si las barras ya están leídas, o lectura visual de los dígitos en vivo)
         async function captureCurrentBarcode() {
-            if (liveDetectedCode) {
+            // 1. Si ya tenemos un código detectado recientemente en vivo, lo fijamos de inmediato
+            if (liveDetectedCode && (Date.now() - lastFrameTime < 2500)) {
+                applyDetectedCode(liveDetectedCode, liveDetectedFormat || "EAN-13");
                 playBeep();
-                if (navigator.vibrate) navigator.vibrate(100);
-                applyCapturedEan(liveDetectedCode, liveDetectedFormat);
-                showToast(`EAN ${liveDetectedCode} capturado`);
+                if (navigator.vibrate) navigator.vibrate(60);
+                showToast(`EAN capturado: ${liveDetectedCode}`, "success");
                 return;
             }
 
-            if (!isScanning) {
-                showToast("Cámara inactiva. Sube una imagen o escribe el EAN", "error");
-                return;
-            }
+            // 2. Si la cámara está activa pero las barras no engancharon, capturamos fotograma y usamos Visión IA OCR
+            const videoEl = document.querySelector('#reader video');
+            if (videoEl && videoEl.readyState >= 2) {
+                showToast("Analizando imagen con Visión IA...", "info");
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = videoEl.videoWidth || 640;
+                    canvas.height = videoEl.videoHeight || 480;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    const base64 = dataUrl.split(',')[1];
 
-            const frameBase64 = captureVideoFrameBase64();
-            if (!frameBase64) {
-                showToast("Enfoca el código de barras e inténtalo de nuevo", "error");
-                return;
-            }
-
-            btnCapture.disabled = true;
-            btnCapture.classList.add('opacity-70', 'animate-pulse');
-            showToast("Leyendo números del código...");
-
-            try {
-                const visionCode = await recognizeEanDigitsWithVision(frameBase64, "image/jpeg");
-                if (visionCode) {
-                    playBeep();
-                    if (navigator.vibrate) navigator.vibrate(100);
-                    applyCapturedEan(visionCode, "IA OCR");
-                    showToast(`EAN ${visionCode} detectado por visión`);
-                } else {
-                    showToast("No se distinguen los números. Acerca un poco más.", "error");
+                    const ocrCode = await extractDigitsWithGeminiVision(base64, 'image/jpeg');
+                    if (ocrCode) {
+                        applyDetectedCode(ocrCode, "IA-OCR");
+                        playBeep();
+                        if (navigator.vibrate) navigator.vibrate(60);
+                        showToast(`Código leído por IA: ${ocrCode}`, "success");
+                        return;
+                    }
+                } catch (e) {
+                    console.error("Error en captura OCR:", e);
                 }
-            } finally {
-                btnCapture.disabled = false;
-                btnCapture.classList.remove('opacity-70', 'animate-pulse');
             }
+
+            showToast("Apunta al código de barras o sube una foto", "error");
         }
 
-        // Botón 2: Seleccionar imagen de archivos/galería y extraer EAN (barras + reconocimiento visual de dígitos)
         async function scanFromImageFile(event) {
             const file = event.target.files?.[0];
             if (!file) return;
 
-            showToast("Analizando imagen del EAN...");
+            showToast("Analizando imagen...", "info");
 
+            // Intento 1: Lector de barras local sobre la imagen
             try {
-                // 1. Intento ultrarrápido por lectura de barras estándar
-                let fileScanner = null;
-                try {
-                    const tempEl = document.getElementById('reader-file-temp');
-                    if (tempEl && typeof Html5Qrcode !== 'undefined') {
-                        fileScanner = new Html5Qrcode("reader-file-temp", { useBarCodeDetectorIfSupported: true });
-                        const result = await fileScanner.scanFileV2(file, false);
-                        const code = result?.decodedText;
-                        const format = result?.result?.format?.formatName || "EAN";
-
-                        if (code) {
-                            playBeep();
-                            applyCapturedEan(code, format);
-                            showToast(`EAN ${code} leído desde imagen`);
-                            return;
-                        }
-                    }
-                } catch (barcodeErr) {
-                    // Si fallan las barras o el formato, continúa directo al reconocimiento visual IA de los números
-                } finally {
-                    if (fileScanner) {
-                        try { fileScanner.clear(); } catch (e) {}
-                    }
-                }
-
-                // 2. Reconocimiento visual IA de los números debajo del código de barras
-                const base64Img = await fileToBase64Resized(file);
-                const visionCode = await recognizeEanDigitsWithVision(base64Img, "image/jpeg");
-
-                if (visionCode) {
+                const fileScanner = new Html5Qrcode("reader-file-temp", {
+                    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+                });
+                const decodedText = await fileScanner.scanFile(file, false);
+                await fileScanner.clear();
+                if (decodedText) {
+                    applyDetectedCode(decodedText.trim(), "IMAGEN-EAN");
                     playBeep();
-                    applyCapturedEan(visionCode, "IA OCR");
-                    showToast(`EAN ${visionCode} leído por visión`);
+                    showToast(`Código detectado: ${decodedText.trim()}`, "success");
+                    event.target.value = "";
+                    return;
+                }
+            } catch (err) {
+                // Si las barras están borrosas o cortadas, pasamos al respaldo de Visión IA OCR
+            }
+
+            // Intento 2: Reconocimiento visual de los dígitos impresos debajo del código de barras
+            try {
+                const base64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result.split(',')[1]);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+
+                const ocrCode = await extractDigitsWithGeminiVision(base64, file.type || "image/jpeg");
+                if (ocrCode) {
+                    applyDetectedCode(ocrCode, "IMAGEN-OCR");
+                    playBeep();
+                    showToast(`Dígitos leídos por IA: ${ocrCode}`, "success");
                 } else {
-                    showToast("No se detectó ningún código o número EAN en la foto", "error");
+                    showToast("No se pudo leer ningún código en la imagen", "error");
                 }
             } catch (err) {
                 console.error("Error procesando imagen:", err);
-                showToast("No se pudo leer la imagen. Intenta con otra foto más nítida.", "error");
+                showToast("Error al analizar la imagen", "error");
             } finally {
                 event.target.value = "";
             }
         }
 
-        // Reflejar EAN en el campo de texto y habilitar botones Copiar y EANBOT
-        function applyCapturedEan(code, format = "EAN") {
-            barcodeInput.value = code;
-            formatBadge.textContent = format;
-            formatBadge.classList.remove('hidden');
-            enableActionButtons(code);
-        }
-
-        // Permitir escritura manual en el mismo campo de texto
-        function handleManualEanInput() {
-            const val = barcodeInput.value.trim();
-            if (val.length >= 4) {
-                formatBadge.textContent = "MANUAL";
-                formatBadge.classList.remove('hidden');
-                enableActionButtons(val);
-            } else {
-                formatBadge.classList.add('hidden');
-                disableActionButtons();
+        function applyDetectedCode(code, formatLabel = "") {
+            const input = document.getElementById('barcode-result');
+            if (input) {
+                input.value = code;
+                handleManualEanInput(formatLabel);
             }
         }
 
-        function enableActionButtons(code) {
-            btnCopy.disabled = false;
-            btnCopy.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-lg shadow-emerald-600/20 cursor-pointer";
+        function handleManualEanInput(forcedFormat = "") {
+            const input = document.getElementById('barcode-result');
+            const btnCopy = document.getElementById('btn-copy');
+            const btnAnbot = document.getElementById('btn-anbot');
+            const formatBadge = document.getElementById('format-badge');
+            const wortenLink = document.getElementById('worten-link');
+            const wortenSubtext = document.getElementById('worten-subtext');
 
-            btnAnbot.disabled = false;
-            btnAnbot.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/25 cursor-pointer";
+            if (!input) return;
+            const val = input.value.trim().toUpperCase();
+            const isValid = val.length >= 5;
 
-            wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
-            wortenSubtext.textContent = `Buscar ${code} en Worten Canarias`;
-        }
+            if (btnCopy) {
+                btnCopy.disabled = !isValid;
+                btnCopy.className = isValid
+                    ? "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-lg shadow-emerald-600/20 cursor-pointer"
+                    : "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+            }
 
-        function disableActionButtons() {
-            btnCopy.disabled = true;
-            btnCopy.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+            if (btnAnbot) {
+                btnAnbot.disabled = !isValid;
+                btnAnbot.className = isValid
+                    ? "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/25 cursor-pointer"
+                    : "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+            }
 
-            btnAnbot.disabled = true;
-            btnAnbot.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+            if (formatBadge) {
+                if (isValid) {
+                    let label = forcedFormat;
+                    if (!label) {
+                        if (/^\d{13}$/.test(val)) label = "EAN-13";
+                        else if (/^\d{8}$/.test(val)) label = "EAN-8";
+                        else if (/^\d{12}$/.test(val)) label = "UPC-A";
+                        else label = "SKU / REF";
+                    }
+                    formatBadge.textContent = label;
+                    formatBadge.classList.remove('hidden');
+                } else {
+                    formatBadge.classList.add('hidden');
+                }
+            }
 
-            wortenLink.href = "https://www.canarias.worten.es/";
-            wortenSubtext.textContent = "Abrir catálogo oficial";
-        }
-
-        function copyTextSilently(text) {
-            try {
-                const tempInput = document.createElement('input');
-                tempInput.value = text;
-                document.body.appendChild(tempInput);
-                tempInput.select();
-                tempInput.setSelectionRange(0, 99999);
-                document.execCommand('copy');
-                document.body.removeChild(tempInput);
-                return true;
-            } catch (e) {
-                return false;
+            if (wortenLink && wortenSubtext) {
+                if (isValid) {
+                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(val)}`;
+                    wortenSubtext.textContent = `Buscar ${val} en catálogo`;
+                } else {
+                    wortenLink.href = "https://www.canarias.worten.es/";
+                    wortenSubtext.textContent = "Abrir catálogo oficial";
+                }
             }
         }
 
-        // Botón Copiar EAN
         function copyCode() {
-            const code = barcodeInput.value.trim();
-            if (!code) return;
-
-            if (copyTextSilently(code)) {
-                showToast(`EAN ${code} copiado`);
-            } else {
-                showToast("No se pudo copiar automáticamente", "error");
-            }
+            const input = document.getElementById('barcode-result');
+            if (!input || !input.value.trim()) return;
+            const code = input.value.trim().toUpperCase();
+            copyTextSilently(code);
+            showToast(`Código ${code} copiado`, "success");
         }
 
-        // Control del Popup Modal de EANBOT
-        function openEanbotModal() {
-            eanbotModal.classList.remove('hidden');
-            eanbotModal.classList.add('flex');
+        // ==========================================
+        // AGENTE AUTOMATIZADO EANBOT (CANAL DOBLE + TARIFAS DRIVE)
+        // ==========================================
+        async function fetchWortenCatalogInfo(code, apiKey) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+            const prompt = `Actúa como el agente EANBOT consultando el catálogo de Worten Canarias (canarias.worten.es).
+Busca el producto identificado por el código EAN o SKU: "${code}".
+Localiza su ficha exacta en canarias.worten.es (o worten.es si comparte referencia) y extrae:
+1. nombre: Nombre completo oficial del producto tal como aparece en la ficha de Worten.
+2. precio: Precio PVP en Worten Canarias (ej: "299,99 €"). Si no aparece, pon "No disponible".
+3. ean: Código EAN de 13 dígitos del producto (si buscaste por SKU, encuentra su EAN; si buscaste por EAN, confírmalo).
+4. sku: Código SKU / SKUP interno de Worten (generalmente 7 dígitos).
+5. categoriaGarantia: Clasifica el producto exactamente en UNA de estas familias de garantía de Worten Canarias: "AUDIO Y VIDEO", "CONSOLAS", "INFORMATICA FIJA", "DRONE", "TELEFONIA FIJA", "FOTOGRAFIA", "GRANDES ELECTRODOMESTICOS", "MICROONDAS", "MP3/MP4/GPS", "PEQUENOS ELECTRODOMESTICOS" o "OTRO".
+6. productUrl: URL directa de la ficha del producto en canarias.worten.es si está disponible.
+
+Responde ÚNICAMENTE con un objeto JSON válido con esas claves exactas, sin bloques markdown.`;
+
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    tools: [{ google_search: {} }],
+                    generationConfig: { temperature: 0.1 }
+                })
+            });
+
+            if (!res.ok) throw new Error("Error consultando catálogo Worten");
+            const data = await res.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+            const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const sources = groundingChunks
+                .map(c => c.web)
+                .filter(Boolean);
+
+            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : {};
+            return { parsed, sources };
         }
 
-        function closeEanbotModal() {
-            eanbotModal.classList.add('hidden');
-            eanbotModal.classList.remove('flex');
+        async function fetchTechnicalSpecsAndSalesPitch(code, productNameHint, apiKey) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+            const queryTarget = productNameHint && productNameHint !== "Producto no encontrado"
+                ? `"${productNameHint}" (código ${code})`
+                : `producto con EAN/SKU "${code}"`;
+
+            const prompt = `Busca en fuentes técnicas oficiales del fabricante y tiendas de electrónica las especificaciones reales de: ${queryTarget}.
+REGLA ESTRICTA: No inventes ningún dato ni medida. Si una dimensión o peso no consta en fuentes fiables, pon "No especificado".
+
+Devuelve ÚNICAMENTE un objeto JSON válido con estas claves:
+1. nombreConfirmado: Nombre oficial completo del modelo si aún no se tenía.
+2. peso: Peso neto del producto (ej: "2,4 kg").
+3. alto: Altura del producto en cm o mm (ej: "34,5 cm").
+4. ancho: Anchura del producto en cm o mm (ej: "28,0 cm").
+5. profundidad: Profundidad / fondo del producto en cm o mm (ej: "21,5 cm").
+6. argumentosVenta: Array de 4 a 5 cadenas de texto breves y potentes con datos técnicos clave útiles para vender el producto en tienda (potencia en W, voltaje, fuerza de succión en Pa/AW, autonomía en min/h, tiempo de carga, capacidad en L/kg, resolución, tecnologías exclusivas, etc.).`;
+
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    tools: [{ google_search: {} }],
+                    generationConfig: { temperature: 0.1 }
+                })
+            });
+
+            if (!res.ok) return {};
+            const data = await res.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            return jsonMatch ? JSON.parse(jsonMatch[0]) : {};
         }
 
-        // Cerrar modal al tocar fuera de la tarjeta
-        eanbotModal.addEventListener('click', (e) => {
-            if (e.target === eanbotModal) {
-                closeEanbotModal();
-            }
-        });
-
-        // Agente Automatizado EANBOT (abre popup y extrae ficha técnica de Worten Canarias)
         async function runEanbotAgent() {
-            const ean = barcodeInput.value.trim();
-            if (!ean) return;
+            const input = document.getElementById('barcode-result');
+            const code = input?.value?.trim().toUpperCase();
+            if (!code || code.length < 5) {
+                showToast("Introduce o escanea un EAN o SKU válido", "error");
+                return;
+            }
 
-            copyTextSilently(ean);
+            // Copiar automáticamente al portapapeles como primer paso
+            copyTextSilently(code);
 
-            // Abrir popup y mostrar estado de carga
-            openEanbotModal();
-            anbotLoading.classList.remove('hidden');
-            anbotResults.classList.add('hidden');
-            anbotFooter.classList.add('hidden');
-            anbotStatus.textContent = "Conectando con Worten Canarias...";
-            anbotStepText.textContent = `1/3 Localizando ficha para EAN ${ean} en canarias.worten.es...`;
+            // Abrir modal
+            const modal = document.getElementById('eanbot-modal');
+            const loadingEl = document.getElementById('anbot-loading');
+            const resultsEl = document.getElementById('anbot-results');
+            const footerEl = document.getElementById('anbot-footer');
+            const stepText = document.getElementById('anbot-step-text');
 
-            btnAnbot.disabled = true;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            // Si ya está en caché de sesión, respuesta instantánea (0 ms)
+            if (eanbotCache.has(code)) {
+                const cached = eanbotCache.get(code);
+                lastAnbotData = cached.productData;
+                renderAnbotResults(cached.productData, cached.sources);
+                showToast(`EAN ${code} copiado • Ficha cargada desde caché`, "success");
+                return;
+            }
+
+            loadingEl.classList.remove('hidden');
+            resultsEl.classList.add('hidden');
+            footerEl.classList.add('hidden');
+            document.getElementById('anbot-status').textContent = `Buscando ${code}...`;
+            if (stepText) stepText.textContent = `Consultando Worten Canarias y ficha técnica en paralelo...`;
+
+            const apiKey = "";
 
             try {
-                const productData = await fetchWortenProductWithGemini(ean, (stepMsg) => {
-                    anbotStepText.textContent = stepMsg;
-                });
+                // Ejecución en paralelo: Canal Worten Canarias + Canal Ficha Técnica Web
+                const [wortenRes, techSpecs] = await Promise.all([
+                    fetchWortenCatalogInfo(code, apiKey),
+                    fetchTechnicalSpecsAndSalesPitch(code, "", apiKey)
+                ]);
+
+                const wData = wortenRes.parsed || {};
+                const finalName = wData.nombre || techSpecs.nombreConfirmado || `Producto (${code})`;
+                const finalPrice = wData.precio || "No disponible";
+
+                // Cálculo instantáneo de garantías desde la base de datos oficial de GARANTIAS ORDENADAS.xlsx
+                const warrantyCalc = lookupCanariasWarranties(finalName, finalPrice, wData.categoriaGarantia);
+
+                const productData = {
+                    nombre: finalName,
+                    precio: finalPrice,
+                    ean: wData.ean || (/^\d{8,14}$/.test(code) ? code : "-"),
+                    sku: wData.sku || (!/^\d{8,14}$/.test(code) ? code : "-"),
+                    peso: techSpecs.peso || "No especificado",
+                    alto: techSpecs.alto || "No especificado",
+                    ancho: techSpecs.ancho || "No especificado",
+                    profundidad: techSpecs.profundidad || "No especificado",
+                    garantiaCategoria: warrantyCalc?.category || wData.categoriaGarantia || "",
+                    garantia1Ano: warrantyCalc?.garantia1Ano || "Consultar según PVP",
+                    garantia3Anos: warrantyCalc?.garantia3Anos || "Consultar según PVP",
+                    argumentosVenta: Array.isArray(techSpecs.argumentosVenta) ? techSpecs.argumentosVenta : [],
+                    productUrl: wData.productUrl || `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
+                    sourceMethod: "Worten Canarias + Tarifa Oficial CAN"
+                };
+
                 lastAnbotData = productData;
+                eanbotCache.set(code, { productData, sources: wortenRes.sources });
+                renderAnbotResults(productData, wortenRes.sources);
+                showToast(`Código ${code} copiado y ficha lista`, "success");
 
-                // Rellenar los campos del popup limpio y ordenado
-                document.getElementById('res-nombre').textContent = productData.nombre || "Producto no encontrado en catálogo";
-                document.getElementById('res-precio').textContent = productData.precio || "No disponible";
-                document.getElementById('res-ean').textContent = productData.ean || ean;
-                document.getElementById('res-sku').textContent = productData.sku || "No especificado";
-                document.getElementById('res-peso').textContent = productData.peso || "No especificado";
-                document.getElementById('res-alto').textContent = productData.alto || "-";
-                document.getElementById('res-ancho').textContent = productData.ancho || "-";
-                document.getElementById('res-profundidad').textContent = productData.profundidad || "-";
-                document.getElementById('res-garantia-1').textContent = productData.garantia1Ano || "No aplica / Consultar";
-                document.getElementById('res-garantia-3').textContent = productData.garantia3Anos || "No aplica / Consultar";
+            } catch (error) {
+                console.error("Error en EANBOT:", error);
+                const fallbackData = {
+                    nombre: `Referencia ${code}`,
+                    precio: "No disponible",
+                    ean: /^\d{8,14}$/.test(code) ? code : "-",
+                    sku: !/^\d{8,14}$/.test(code) ? code : "-",
+                    peso: "-",
+                    alto: "-",
+                    ancho: "-",
+                    profundidad: "-",
+                    garantiaCategoria: "",
+                    garantia1Ano: "No disponible",
+                    garantia3Anos: "No disponible",
+                    argumentosVenta: ["No se pudo completar la consulta automática. Puedes abrir el enlace directo a Worten Canarias."],
+                    productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
+                    sourceMethod: "Consulta manual requerida"
+                };
+                lastAnbotData = fallbackData;
+                renderAnbotResults(fallbackData, []);
+                showToast("No se pudo conectar con el servicio de búsqueda", "error");
+            }
+        }
 
-                const directUrlEl = document.getElementById('res-direct-url');
+        function renderAnbotResults(productData, sources = []) {
+            document.getElementById('anbot-loading').classList.add('hidden');
+            document.getElementById('anbot-results').classList.remove('hidden');
+            document.getElementById('anbot-footer').classList.remove('hidden');
+            document.getElementById('anbot-status').textContent = productData.sourceMethod || 'Worten Canarias';
+
+            document.getElementById('res-nombre').textContent = productData.nombre || "Producto no encontrado";
+            document.getElementById('res-precio').textContent = productData.precio || "No disponible";
+            document.getElementById('res-ean').textContent = productData.ean || "-";
+            document.getElementById('res-sku').textContent = productData.sku || "-";
+            document.getElementById('res-peso').textContent = productData.peso || "-";
+            document.getElementById('res-alto').textContent = productData.alto || "-";
+            document.getElementById('res-ancho').textContent = productData.ancho || "-";
+            document.getElementById('res-profundidad').textContent = productData.profundidad || "-";
+            document.getElementById('res-garantia-1').textContent = productData.garantia1Ano || "No aplica / Consultar";
+            document.getElementById('res-garantia-3').textContent = productData.garantia3Anos || "No aplica / Consultar";
+
+            const catBadge = document.getElementById('res-garantia-cat');
+            if (catBadge) {
+                if (productData.garantiaCategoria) {
+                    catBadge.textContent = productData.garantiaCategoria;
+                    catBadge.classList.remove('hidden');
+                } else {
+                    catBadge.classList.add('hidden');
+                }
+            }
+
+            const highlightsList = document.getElementById('res-highlights');
+            if (highlightsList) {
+                const items = Array.isArray(productData.argumentosVenta) && productData.argumentosVenta.length > 0
+                    ? productData.argumentosVenta
+                    : ["No se encontraron especificaciones técnicas destacadas adicionales."];
+                highlightsList.innerHTML = items.map(item => `<li>${item}</li>`).join('');
+            }
+
+            const directUrlEl = document.getElementById('res-direct-url');
+            if (directUrlEl) {
                 if (productData.productUrl && productData.productUrl.startsWith('http')) {
                     directUrlEl.href = productData.productUrl;
                     directUrlEl.classList.remove('hidden');
                 } else {
-                    directUrlEl.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(ean)}`;
-                    directUrlEl.classList.remove('hidden');
+                    directUrlEl.classList.add('hidden');
                 }
+            }
 
-                const sourcesDiv = document.getElementById('res-sources');
-                if (productData.sources && productData.sources.length > 0) {
-                    sourcesDiv.innerHTML = "Fuentes verificadas: " + productData.sources
-                        .slice(0, 3)
-                        .map(s => `<a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="underline text-indigo-400 hover:text-indigo-300">${s.title}</a>`)
-                        .join(" • ");
-                    sourcesDiv.classList.remove('hidden');
+            const sourcesEl = document.getElementById('res-sources');
+            if (sourcesEl) {
+                if (sources && sources.length > 0) {
+                    sourcesEl.textContent = "Fuentes verificadas: " + sources.slice(0, 3).map(s => s.title || s.uri).join(' • ');
+                    sourcesEl.classList.remove('hidden');
                 } else {
-                    sourcesDiv.classList.add('hidden');
-                }
-
-                anbotLoading.classList.add('hidden');
-                anbotResults.classList.remove('hidden');
-                anbotFooter.classList.remove('hidden');
-                anbotStatus.textContent = "Ficha técnica capturada";
-                playBeep();
-
-            } catch (err) {
-                console.error("Error en EANBOT:", err);
-                anbotLoading.classList.add('hidden');
-                anbotStatus.textContent = "Error de consulta";
-                closeEanbotModal();
-                showToast("EANBOT no pudo extraer los datos. Reintenta.", "error");
-            } finally {
-                btnAnbot.disabled = false;
-            }
-        }
-
-        async function callGeminiSearchStep(systemPrompt, userQuery) {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            const payload = {
-                contents: [{ parts: [{ text: userQuery }] }],
-                tools: [{ "google_search": {} }],
-                systemInstruction: {
-                    parts: [{ text: systemPrompt }]
-                }
-            };
-
-            let delay = 900;
-            for (let attempt = 0; attempt < 3; attempt++) {
-                try {
-                    const response = await fetch(apiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-                    const result = await response.json();
-                    const candidate = result.candidates?.[0];
-                    const rawText = candidate?.content?.parts?.[0]?.text || "";
-
-                    let sources = [];
-                    const attributions = candidate?.groundingMetadata?.groundingAttributions;
-                    if (attributions) {
-                        sources = attributions
-                            .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
-                            .filter(s => s.uri && s.title);
-                    }
-
-                    return { rawText, sources };
-                } catch (e) {
-                    if (attempt === 2) throw e;
-                    await new Promise(res => setTimeout(res, delay));
-                    delay *= 2;
+                    sourcesEl.classList.add('hidden');
                 }
             }
-        }
-
-        async function fetchWortenProductWithGemini(ean, onProgress) {
-            // PASO 1: Localizar en Worten Canarias (canarias.worten.es) la ficha exacta del EAN para obtener nombre, precio, SKU y URL
-            onProgress(`1/3 Buscando ficha en canarias.worten.es para EAN ${ean}...`);
-
-            const step1System = `Eres un rastreador especializado en el catálogo web de Worten Canarias (canarias.worten.es).
-Tu única misión en este paso es localizar el producto exacto correspondiente al EAN proporcionado dentro de Worten Canarias (o en su defecto Worten España para identificar el modelo y SKU exacto, pero priorizando siempre el precio y ficha de canarias.worten.es).
-En Worten, las URLs de producto suelen tener el formato https://www.canarias.worten.es/productos/...-XXXXXXXX donde el número final es el SKU/SKUP de Worten.
-Devuelve ÚNICAMENTE un JSON válido con:
-{
-  "encontrado": true/false,
-  "nombre": "Nombre comercial completo exacto del producto en Worten",
-  "marca": "Marca del fabricante",
-  "modelo": "Código/referencia exacta del modelo",
-  "precioCanarias": "Precio exacto en euros en Worten Canarias (ej. 349,99 €)",
-  "sku": "Número SKU / SKUP interno de Worten (7 u 8 dígitos)",
-  "productUrl": "URL directa de la ficha en canarias.worten.es si aparece en resultados, o cadena vacía"
-}`;
-
-            const step1Query = `site:canarias.worten.es "${ean}" OR "${ean}" worten canarias precio sku ficha tecnica`;
-            const step1Res = await callGeminiSearchStep(step1System, step1Query);
-
-            let baseInfo = {};
-            try {
-                const match1 = step1Res.rawText.match(/\{[\s\S]*\}/);
-                if (match1) baseInfo = JSON.parse(match1[0]);
-            } catch (e) {}
-
-            const productName = baseInfo.nombre || "";
-            const productModel = baseInfo.modelo || "";
-            const productBrand = baseInfo.marca || "";
-            const productPrice = baseInfo.precioCanarias || "";
-            const productSku = baseInfo.sku || "";
-
-            // PASO 2: Extraer especificaciones técnicas exactas (Peso, Alto, Ancho, Profundidad) y tarifas de Garantía Extendida Worten (1 año y 3 años)
-            onProgress(`2/3 Extrayendo medidas, peso y garantías Worten...`);
-
-            const step2System = `Eres EANBOT, el motor de extracción de fichas técnicas y servicios de Worten Canarias (canarias.worten.es).
-A partir de los datos localizados del producto y realizando búsquedas específicas de su ficha técnica y de las tarifas de Garantía Extra / Garantía Adicional de Worten Canarias (1 año y 3 años según categoría de producto y tramo de PVP):
-Extrae y consolida TODOS los campos solicitados con rigor técnico.
-Reglas:
-- "nombre": Nombre completo que figura en la ficha de Worten.
-- "precio": Precio PVP en Worten Canarias con símbolo € (ej. "429,00 €").
-- "ean": "${ean}"
-- "sku": Código SKU / SKUP de Worten (ej. "7845123").
-- "peso": Peso neto/producto con unidad (ej. "4,2 kg" o "420 g").
-- "alto": Altura con unidad (ej. "32,5 cm" o "850 mm").
-- "ancho": Anchura con unidad (ej. "45,0 cm" o "600 mm").
-- "profundidad": Profundidad / fondo con unidad (ej. "28,0 cm" o "550 mm").
-- "garantia1Ano": Coste en euros de la Garantía Adicional / Extensión de Garantía de 1 año en Worten Canarias aplicable a este artículo y su rango de precio (si Worten ofrece el precio exacto para ese tramo o producto, indícalo en euros, ej. "29,99 €"; si no está disponible para esa categoría como consumibles, indica "No aplicable").
-- "garantia3Anos": Coste en euros de la Garantía Adicional / Extensión de Garantía de 3 años en Worten Canarias aplicable a este artículo y su rango de precio (ej. "59,99 €").
-
-Devuelve ÚNICAMENTE un objeto JSON válido con las claves:
-nombre, precio, ean, sku, peso, alto, ancho, profundidad, garantia1Ano, garantia3Anos`;
-
-            const step2Query = `Ficha técnica completa "${productName}" "${productBrand} ${productModel}" EAN ${ean} peso alto ancho profundidad AND "canarias.worten.es" garantia adicional 1 año 3 años precio "${productName}"`;
-            const step2Res = await callGeminiSearchStep(step2System, step2Query);
-
-            onProgress(`3/3 Consolidando ficha técnica...`);
-
-            const match2 = step2Res.rawText.match(/\{[\s\S]*\}/);
-            if (!match2) {
-                throw new Error("No se pudo estructurar la ficha técnica");
-            }
-
-            const finalData = JSON.parse(match2[0]);
-
-            // Asegurar que no se pierdan datos ya encontrados en el paso 1
-            if ((!finalData.nombre || finalData.nombre.includes("No disponible")) && productName) {
-                finalData.nombre = productName;
-            }
-            if ((!finalData.precio || finalData.precio.includes("No disponible")) && productPrice) {
-                finalData.precio = productPrice;
-            }
-            if ((!finalData.sku || finalData.sku.includes("No disponible")) && productSku) {
-                finalData.sku = productSku;
-            }
-            finalData.ean = ean;
-            finalData.productUrl = baseInfo.productUrl || "";
-
-            // Combinar fuentes verificadas priorizando canarias.worten.es
-            const allSources = [...step1Res.sources, ...step2Res.sources];
-            const uniqueSources = [];
-            const seenUris = new Set();
-            for (const s of allSources) {
-                if (!seenUris.has(s.uri)) {
-                    seenUris.add(s.uri);
-                    uniqueSources.push(s);
-                }
-            }
-            uniqueSources.sort((a, b) => {
-                const aWorten = a.uri.includes('worten.es') ? -1 : 1;
-                const bWorten = b.uri.includes('worten.es') ? -1 : 1;
-                return aWorten - bWorten;
-            });
-
-            return { ...finalData, sources: uniqueSources };
         }
 
         function copyFullReport() {
             if (!lastAnbotData) return;
+            const d = lastAnbotData;
+            const highlightsText = Array.isArray(d.argumentosVenta) && d.argumentosVenta.length > 0
+                ? "\n\nDatos Clave & Argumentos de Venta:\n" + d.argumentosVenta.map(h => `• ${h}`).join("\n")
+                : "";
+            const report = [
+                `Producto: ${d.nombre || '-'}`,
+                `Precio Worten Canarias: ${d.precio || '-'}`,
+                `EAN: ${d.ean || '-'}`,
+                `SKU / SKUP: ${d.sku || '-'}`,
+                `Peso: ${d.peso || '-'}`,
+                `Alto: ${d.alto || '-'}`,
+                `Ancho: ${d.ancho || '-'}`,
+                `Profundidad: ${d.profundidad || '-'}`,
+                `Familia Garantía: ${d.garantiaCategoria || '-'}`,
+                `Garantía Adicional 1 Año: ${d.garantia1Ano || '-'}`,
+                `Garantía Adicional 3 Años: ${d.garantia3Anos || '-'}`
+            ].join('\n') + highlightsText;
 
-            const reportText = [
-                `FICHA TÉCNICA WORTEN CANARIAS (EANBOT)`,
-                `Producto: ${lastAnbotData.nombre || '-'}`,
-                `PVP Canarias: ${lastAnbotData.precio || '-'}`,
-                `EAN: ${lastAnbotData.ean || '-'}`,
-                `SKU / SKUP: ${lastAnbotData.sku || '-'}`,
-                `Peso: ${lastAnbotData.peso || '-'}`,
-                `Dimensiones (Al x An x Pr): ${lastAnbotData.alto || '-'} x ${lastAnbotData.ancho || '-'} x ${lastAnbotData.profundidad || '-'}`,
-                `Garantía Adicional 1 Año: ${lastAnbotData.garantia1Ano || '-'}`,
-                `Garantía Adicional 3 Años: ${lastAnbotData.garantia3Anos || '-'}`
-            ].join('\n');
+            copyTextSilently(report);
+            showToast("Ficha completa copiada al portapapeles", "success");
+        }
 
-            if (copyTextSilently(reportText)) {
-                showToast("Ficha técnica completa copiada");
-            } else {
-                showToast("No se pudo copiar la ficha", "error");
+        function copyTextSilently(text) {
+            const tempInput = document.createElement("textarea");
+            tempInput.value = text;
+            tempInput.style.position = "fixed";
+            tempInput.style.opacity = "0";
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand("copy");
+            } catch (err) {
+                console.error("Error al copiar texto:", err);
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        function closeEanbotModal() {
+            const modal = document.getElementById('eanbot-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
             }
         }
+
+        function showToast(msg, type = "success") {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+            if (!toast || !toastMsg || !toastIcon) return;
+
+            toastMsg.textContent = msg;
+            toastIcon.className = "w-2.5 h-2.5 rounded-full " + (
+                type === "error" ? "bg-rose-400" :
+                type === "info" ? "bg-amber-400" : "bg-emerald-400"
+            );
+
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 3000);
+        }
+
+        window.addEventListener('load', () => {
+            startScanner();
+        });
     </script>
 </body>
 </html>
