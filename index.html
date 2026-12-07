@@ -847,7 +847,7 @@ Devuelve solo los dígitos o el código limpio sin espacios ni explicaciones. Si
         }
 
         async function fetchUnifiedWortenAndSpecs(code, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
             const prompt = `Eres EANBOT, el asesor rápido de tienda de Worten Canarias (canarias.worten.es).
 Busca el producto con EAN o SKU "${code}" prioritariamente en site:canarias.worten.es y en la ficha oficial del fabricante.
 
@@ -1049,6 +1049,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
 
             } catch (error) {
                 console.error("Error en EANBOT:", error);
+                const errDetail = error?.message ? ` (${error.message.slice(0, 90)})` : "";
                 const fallbackData = {
                     nombre: `Referencia ${code}`,
                     precio: "Ver en ficha CAN",
@@ -1059,7 +1060,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con estas claves:
                     ancho: "-",
                     profundidad: "-",
                     tipoElectrodomestico: "",
-                    argumentosVenta: ["No se pudo completar la consulta automática. Pulsa 'Consultar Garantías Extendidas' o 'Abrir ficha Worten' para verlo directamente en la web oficial."],
+                    argumentosVenta: [`No se pudo completar la consulta automática${errDetail}. Pulsa 'Consultar Garantías Extendidas' o 'Abrir ficha Worten' para verlo directamente en la web oficial.`],
                     productUrl: `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`,
                     sourceMethod: "Consulta manual requerida"
                 };
