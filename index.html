@@ -803,6 +803,20 @@
             }, 30);
         }
 
+        function handleAlmacenSelectChange(id) {
+            const selectEl = document.getElementById(`edit-almacen-select-${id}`);
+            const customInput = document.getElementById(`edit-almacen-custom-${id}`);
+            if (!selectEl || !customInput) return;
+
+            if (selectEl.value === "__CUSTOM__") {
+                customInput.classList.remove("hidden");
+                customInput.focus();
+            } else {
+                customInput.classList.add("hidden");
+                customInput.value = "";
+            }
+        }
+
         function cancelEditSaleRecord(id) {
             const records = loadSalesRecords().map(r => r.id === id ? { ...r, isEditing: false } : r);
             saveSalesRecords(records);
@@ -812,6 +826,9 @@
         function saveInvoiceForRecord(id) {
             const invInput = document.getElementById(`edit-factura-${id}`);
             const amtInput = document.getElementById(`edit-importe-${id}`);
+            const pelikanInput = document.getElementById(`edit-pelikan-${id}`);
+            const almacenSelect = document.getElementById(`edit-almacen-select-${id}`);
+            const almacenCustom = document.getElementById(`edit-almacen-custom-${id}`);
             if (!invInput) return;
 
             const facturaVal = invInput.value.trim().toUpperCase();
@@ -822,14 +839,26 @@
             }
 
             const parsedAmt = amtInput ? parseEuroAmount(amtInput.value) : null;
+            const pelikanVal = pelikanInput ? pelikanInput.value.trim().toUpperCase() : "";
+            let almacenVal = "";
+            if (almacenSelect) {
+                if (almacenSelect.value === "__CUSTOM__") {
+                    almacenVal = almacenCustom ? almacenCustom.value.trim().toUpperCase() : "";
+                } else {
+                    almacenVal = almacenSelect.value.trim().toUpperCase();
+                }
+            }
+
             const records = loadSalesRecords().map(r => {
                 if (r.id !== id) return r;
                 return {
                     ...r,
                     factura: facturaVal,
                     amount: parsedAmt,
+                    pelikan: pelikanVal,
+                    almacen: almacenVal,
                     status: "factura",
-                    invoicedAt: getFormattedTimeES(),
+                    invoicedAt: r.invoicedAt || getFormattedTimeES(),
                     isEditing: false
                 };
             });
@@ -879,6 +908,10 @@
 
             listEl.innerHTML = records.map(rec => {
                 if (rec.isEditing) {
+                    const currentAlmacen = (rec.almacen || "").toUpperCase();
+                    const isPresetAlmacen = currentAlmacen === "" || currentAlmacen === "HUB" || currentAlmacen === "WORTEN ATLANTICO";
+                    const selectDefaultVal = isPresetAlmacen ? currentAlmacen : "__CUSTOM__";
+
                     return `
                         <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/50 flex flex-col gap-2.5">
                             <div class="flex items-center justify-between text-xs text-slate-400">
@@ -904,6 +937,35 @@
                                     class="col-span-2 h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-amber-200 font-mono text-sm sm:text-base font-bold tracking-wide focus:outline-none focus:border-emerald-500"
                                 >
                             </div>
+                            <!-- Datos Logísticos: PELIKAN y ALMACÉN -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <input
+                                    type="text"
+                                    id="edit-pelikan-${escapeHtml(rec.id)}"
+                                    value="${escapeHtml(rec.pelikan || "")}"
+                                    placeholder="PELIKAN (Opcional)"
+                                    onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
+                                    class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-sky-500"
+                                >
+                                <select
+                                    id="edit-almacen-select-${escapeHtml(rec.id)}"
+                                    onchange="handleAlmacenSelectChange('${escapeHtml(rec.id)}')"
+                                    class="h-11 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold focus:outline-none focus:border-sky-500"
+                                >
+                                    <option value="" ${selectDefaultVal === "" ? "selected" : ""}>Almacén (Opcional)</option>
+                                    <option value="HUB" ${selectDefaultVal === "HUB" ? "selected" : ""}>HUB</option>
+                                    <option value="WORTEN ATLANTICO" ${selectDefaultVal === "WORTEN ATLANTICO" ? "selected" : ""}>WORTEN ATLANTICO</option>
+                                    <option value="__CUSTOM__" ${selectDefaultVal === "__CUSTOM__" ? "selected" : ""}>Otro almacén...</option>
+                                </select>
+                            </div>
+                            <input
+                                type="text"
+                                id="edit-almacen-custom-${escapeHtml(rec.id)}"
+                                value="${!isPresetAlmacen ? escapeHtml(currentAlmacen) : ""}"
+                                placeholder="Escribe el almacén o código tienda..."
+                                onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
+                                class="${isPresetAlmacen ? "hidden " : ""}h-11 px-3 rounded-lg bg-slate-900 border border-sky-500/50 text-sky-200 text-sm font-bold uppercase focus:outline-none focus:border-sky-400"
+                            >
                             <div class="flex items-center justify-end gap-2">
                                 <button type="button" onclick="cancelEditSaleRecord('${escapeHtml(rec.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
                                 <button type="button" onclick="saveInvoiceForRecord('${escapeHtml(rec.id)}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Guardar Factura</button>
@@ -913,6 +975,9 @@
                 }
 
                 const isInvoiced = rec.status === "factura";
+                const hasPelikan = Boolean(rec.pelikan && rec.pelikan.trim());
+                const hasAlmacen = Boolean(rec.almacen && rec.almacen.trim());
+
                 return `
                     <div class="p-2.5 rounded-xl bg-slate-950/90 border ${isInvoiced ? "border-emerald-500/35" : "border-slate-800"} flex items-center justify-between gap-2">
                         <div class="min-w-0 flex-1">
@@ -925,6 +990,12 @@
                                 </span>
                                 ${isInvoiced && typeof rec.amount === "number" ? `<span class="text-xs font-mono font-bold text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded">${escapeHtml(formatEuro(rec.amount))}</span>` : ""}
                             </div>
+                            ${(hasPelikan || hasAlmacen) ? `
+                                <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                                    ${hasPelikan ? `<span class="text-[11px] font-mono font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 rounded">PELIKAN: ${escapeHtml(rec.pelikan)}</span>` : ""}
+                                    ${hasAlmacen ? `<span class="text-[11px] font-bold text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 rounded">ALM: ${escapeHtml(rec.almacen)}</span>` : ""}
+                                </div>
+                            ` : ""}
                             <p class="text-[11px] text-slate-400 font-mono mt-1 truncate">
                                 ${isInvoiced
                                     ? `Origen: ${escapeHtml(rec.posventa)} (${escapeHtml(rec.createdAt)}) • Cobro: ${escapeHtml(rec.invoicedAt)}`
@@ -999,6 +1070,12 @@
                     const amtStr = typeof rec.amount === "number" ? ` | IMPORTE: ${formatEuro(rec.amount)}` : "";
                     lines.push(`[${num}] FACTURA: ${rec.factura}${amtStr}`);
                     lines.push(`     Posventa origen: ${rec.posventa} (${rec.createdAt}) -> Cobrada: ${rec.invoicedAt}`);
+                    if ((rec.pelikan && rec.pelikan.trim()) || (rec.almacen && rec.almacen.trim())) {
+                        const logParts = [];
+                        if (rec.pelikan && rec.pelikan.trim()) logParts.push(`PELIKAN: ${rec.pelikan.trim()}`);
+                        if (rec.almacen && rec.almacen.trim()) logParts.push(`ALMACÉN: ${rec.almacen.trim()}`);
+                        lines.push(`     Logística: ${logParts.join(" | ")}`);
+                    }
                 } else {
                     lines.push(`[${num}] POSVENTA PENDIENTE: ${rec.posventa} | Hora: ${rec.createdAt}`);
                 }
@@ -1052,6 +1129,8 @@
                             let posventaNum = "";
                             let createdAt = "";
                             let invoicedAt = "";
+                            let pelikanVal = "";
+                            let almacenVal = "";
 
                             const nextLine = (lines[i + 1] || "").trim();
                             const originMatch = nextLine.match(/^Posventa origen:\s*(\S+)\s*\(([^)]+)\)\s*->\s*Cobrada:\s*(.+)$/i);
@@ -1062,11 +1141,26 @@
                                 i++;
                             }
 
+                            const possibleLogLine = (lines[i + 1] || "").trim();
+                            const logMatch = possibleLogLine.match(/^Logística:\s*(.+)$/i);
+                            if (logMatch) {
+                                const logSegments = logMatch[1].split("|");
+                                logSegments.forEach(seg => {
+                                    const pMatch = seg.trim().match(/^PELIKAN:\s*(.+)$/i);
+                                    if (pMatch) pelikanVal = pMatch[1].trim();
+                                    const aMatch = seg.trim().match(/^ALMAC[EÉ]N:\s*(.+)$/i);
+                                    if (aMatch) almacenVal = aMatch[1].trim();
+                                });
+                                i++;
+                            }
+
                             parsedRecords.push({
                                 id: String(Date.now()) + "_" + parsedRecords.length + "_" + Math.random().toString(36).slice(2, 6),
                                 posventa: posventaNum || "600--",
                                 factura: facturaNum,
                                 amount: amountVal,
+                                pelikan: pelikanVal,
+                                almacen: almacenVal,
                                 status: "factura",
                                 createdAt: createdAt || "--:--:--",
                                 invoicedAt: invoicedAt || "--:--:--",
