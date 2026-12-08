@@ -139,7 +139,54 @@
             <input type="file" id="barcode-file-input" accept="image/*" class="hidden" onchange="scanFromImageFile(event)">
         </div>
 
-        <!-- Campo de texto dual (Refleja EAN capturado o permite escribir EAN / SKU manualmente) + Botón Copiar -->
+        <!-- Accesos Directos Ordenados: Worten Canarias (Web) y Salestool (Intranet Tienda) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <a 
+                id="worten-link"
+                href="https://www.canarias.worten.es/" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                onclick="registerCurrentCodeInHistory()"
+                class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3 px-3.5 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between gap-2.5 group"
+            >
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center font-black text-base shrink-0">
+                        W
+                    </div>
+                    <div class="text-left min-w-0">
+                        <span class="block text-xs sm:text-sm font-extrabold leading-tight truncate">Worten Canarias</span>
+                        <span id="worten-subtext" class="block text-[10px] sm:text-[11px] text-red-100 font-normal truncate">Catálogo web cliente</span>
+                    </div>
+                </div>
+                <svg class="w-4 h-4 shrink-0 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+            </a>
+
+            <a 
+                id="salestool-link"
+                href="http://salestool.worten.net" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                onclick="openSalestoolWithCode()"
+                class="w-full bg-slate-900 hover:bg-slate-800 active:scale-[0.98] border border-amber-500/45 text-amber-300 font-bold py-3 px-3.5 rounded-2xl shadow-lg transition-all flex items-center justify-between gap-2.5 group"
+            >
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center font-black text-xs shrink-0">
+                        ST
+                    </div>
+                    <div class="text-left min-w-0">
+                        <span class="block text-xs sm:text-sm font-extrabold text-white leading-tight truncate">Salestool</span>
+                        <span id="salestool-subtext" class="block text-[10px] sm:text-[11px] text-amber-300/90 font-normal truncate">Intranet red tienda</span>
+                    </div>
+                </div>
+                <svg class="w-4 h-4 shrink-0 text-amber-400 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+            </a>
+        </section>
+
+        <!-- Campo de texto dual (Refleja EAN capturado o permite escribir EAN / SKU manualmente o por voz) + Botón Copiar -->
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2">
             <div class="flex items-center justify-between px-1">
                 <label for="barcode-result" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Código EAN o SKU</label>
@@ -209,31 +256,6 @@
                     </svg>
                 </button>
             </div>
-        </section>
-
-        <!-- Enlace Directo a Worten Canarias -->
-        <section>
-            <a 
-                id="worten-link"
-                href="https://www.canarias.worten.es/" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                onclick="registerCurrentCodeInHistory()"
-                class="w-full bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold py-3.5 px-4 rounded-2xl shadow-lg shadow-red-600/20 transition-all flex items-center justify-between group"
-            >
-                <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-black text-base">
-                        W
-                    </div>
-                    <div class="text-left">
-                        <span class="block text-sm font-bold leading-tight">Worten Canarias</span>
-                        <span id="worten-subtext" class="block text-[11px] text-red-100 font-normal">Abrir catálogo oficial</span>
-                    </div>
-                </div>
-                <svg class="w-5 h-5 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
-                </svg>
-            </a>
         </section>
 
         <!-- Historial Cronológico de Consultas SKU / EAN -->
@@ -376,6 +398,24 @@
             });
         }
 
+        function formatDeliveryDateDisplay(isoDate) {
+            if (!isoDate) return "";
+            const parts = String(isoDate).trim().split("-");
+            if (parts.length === 3 && parts[0].length === 4) {
+                return `${parts[2]}/${parts[1]}/${parts[0]}`;
+            }
+            return isoDate;
+        }
+
+        function parseDeliveryDateToISO(displayDate) {
+            if (!displayDate) return "";
+            const clean = String(displayDate).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+            const dmy = clean.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+            return clean;
+        }
+
         function formatEuro(amount) {
             if (typeof amount !== "number" || isNaN(amount)) return "0,00 €";
             return amount.toLocaleString("es-ES", {
@@ -405,6 +445,36 @@
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#39;");
+        }
+
+        function formatWarrantyBadgesHtml(gar1, gar3) {
+            const c1 = Math.max(0, parseInt(gar1, 10) || 0);
+            const c3 = Math.max(0, parseInt(gar3, 10) || 0);
+            const badges = [];
+            if (c1 > 0) {
+                badges.push(`<span class="text-[11px] font-bold text-teal-300 bg-teal-500/15 border border-teal-500/30 px-1.5 py-0.5 rounded">${c1}× Gar. 1 Año</span>`);
+            }
+            if (c3 > 0) {
+                badges.push(`<span class="text-[11px] font-bold text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 rounded">${c3}× Gar. 3 Años</span>`);
+            }
+            return badges.join("");
+        }
+
+        function getRecordWarranties(rec) {
+            let gar1 = Math.max(0, parseInt(rec.gar1, 10) || 0);
+            let gar3 = Math.max(0, parseInt(rec.gar3, 10) || 0);
+            if (gar1 === 0 && gar3 === 0 && rec.garantia) {
+                if (rec.garantia === "1") gar1 = 1;
+                if (rec.garantia === "3") gar3 = 1;
+            }
+            return { gar1, gar3 };
+        }
+
+        function adjustWarrantyCounter(id, years, delta) {
+            const inputEl = document.getElementById(`edit-gar${years}-${id}`);
+            if (!inputEl) return;
+            const current = Math.max(0, parseInt(inputEl.value, 10) || 0);
+            inputEl.value = Math.max(0, current + delta);
         }
 
         function toggleVoiceLang() {
@@ -590,6 +660,7 @@
             const formatBadge = document.getElementById('format-badge');
             const wortenLink = document.getElementById('worten-link');
             const wortenSubtext = document.getElementById('worten-subtext');
+            const salestoolSubtext = document.getElementById('salestool-subtext');
             if (!input) return;
 
             const code = input.value.replace(/\s+/g, "").toUpperCase();
@@ -623,10 +694,18 @@
             if (wortenLink && wortenSubtext) {
                 if (code.length > 0) {
                     wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
-                    wortenSubtext.textContent = `Buscar "${code}" en catálogo oficial`;
+                    wortenSubtext.textContent = `Buscar "${code}" en web`;
                 } else {
                     wortenLink.href = "https://www.canarias.worten.es/";
-                    wortenSubtext.textContent = "Abrir catálogo oficial";
+                    wortenSubtext.textContent = "Catálogo web cliente";
+                }
+            }
+
+            if (salestoolSubtext) {
+                if (code.length > 0) {
+                    salestoolSubtext.textContent = `Copia "${code}" y abre intranet`;
+                } else {
+                    salestoolSubtext.textContent = "Intranet red tienda";
                 }
             }
 
@@ -640,6 +719,21 @@
                     }, 1200);
                 }
             }
+        }
+
+        function handleSalestoolClick() {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (!code) return;
+
+            addCodeToHistory(code);
+            input.select();
+            input.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast(`Código ${code} copiado para pegar en Salestool`, "info");
+            } catch (_) {}
+            window.getSelection()?.removeAllRanges();
         }
 
         function copyCode() {
@@ -658,6 +752,21 @@
                 showToast("No se pudo copiar el código", "error");
             }
             window.getSelection()?.removeAllRanges();
+        }
+
+        function openSalestoolWithCode() {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (code) {
+                addCodeToHistory(code);
+                input.select();
+                input.setSelectionRange(0, 99999);
+                try {
+                    document.execCommand('copy');
+                    showToast(`Copiado ${code} para pegar en Salestool`, "info");
+                } catch (_) {}
+                window.getSelection()?.removeAllRanges();
+            }
         }
 
         // --- HISTORIAL DE CONSULTAS EAN / SKU ---
@@ -777,6 +886,12 @@
                 posventa: fullPosventa,
                 factura: "",
                 amount: null,
+                gar1: 0,
+                gar3: 0,
+                pelikan: "",
+                almacen: "",
+                fechaEntrega: "",
+                franjaEntrega: "",
                 status: "posventa",
                 createdAt: getFormattedTimeES(),
                 invoicedAt: "",
@@ -826,9 +941,13 @@
         function saveInvoiceForRecord(id) {
             const invInput = document.getElementById(`edit-factura-${id}`);
             const amtInput = document.getElementById(`edit-importe-${id}`);
+            const gar1Input = document.getElementById(`edit-gar1-${id}`);
+            const gar3Input = document.getElementById(`edit-gar3-${id}`);
             const pelikanInput = document.getElementById(`edit-pelikan-${id}`);
             const almacenSelect = document.getElementById(`edit-almacen-select-${id}`);
             const almacenCustom = document.getElementById(`edit-almacen-custom-${id}`);
+            const fechaEntregaInput = document.getElementById(`edit-fecha-entrega-${id}`);
+            const franjaEntregaSelect = document.getElementById(`edit-franja-entrega-${id}`);
             if (!invInput) return;
 
             const facturaVal = invInput.value.trim().toUpperCase();
@@ -839,6 +958,8 @@
             }
 
             const parsedAmt = amtInput ? parseEuroAmount(amtInput.value) : null;
+            const gar1Val = gar1Input ? Math.max(0, parseInt(gar1Input.value, 10) || 0) : 0;
+            const gar3Val = gar3Input ? Math.max(0, parseInt(gar3Input.value, 10) || 0) : 0;
             const pelikanVal = pelikanInput ? pelikanInput.value.trim().toUpperCase() : "";
             let almacenVal = "";
             if (almacenSelect) {
@@ -848,6 +969,8 @@
                     almacenVal = almacenSelect.value.trim().toUpperCase();
                 }
             }
+            const fechaEntregaVal = fechaEntregaInput ? fechaEntregaInput.value.trim() : "";
+            const franjaEntregaVal = franjaEntregaSelect ? franjaEntregaSelect.value.trim().toUpperCase() : "";
 
             const records = loadSalesRecords().map(r => {
                 if (r.id !== id) return r;
@@ -855,8 +978,13 @@
                     ...r,
                     factura: facturaVal,
                     amount: parsedAmt,
+                    gar1: gar1Val,
+                    gar3: gar3Val,
+                    garantia: "",
                     pelikan: pelikanVal,
                     almacen: almacenVal,
+                    fechaEntrega: fechaEntregaVal,
+                    franjaEntrega: franjaEntregaVal,
                     status: "factura",
                     invoicedAt: r.invoicedAt || getFormattedTimeES(),
                     isEditing: false
@@ -891,6 +1019,8 @@
             const records = loadSalesRecords();
             const invoicedRecords = records.filter(r => r.status === "factura");
             const totalAmount = invoicedRecords.reduce((acc, r) => acc + (typeof r.amount === "number" ? r.amount : 0), 0);
+            const totalGar1 = invoicedRecords.reduce((acc, r) => acc + getRecordWarranties(r).gar1, 0);
+            const totalGar3 = invoicedRecords.reduce((acc, r) => acc + getRecordWarranties(r).gar3, 0);
             let loadedDateTag = "";
             try {
                 const savedReportDate = localStorage.getItem(SALES_REPORT_DATE_KEY);
@@ -898,7 +1028,11 @@
             } catch (_) {}
 
             if (summaryEl) {
-                summaryEl.textContent = `${records.length} reg. (${invoicedRecords.length} cobradas) • Total: ${formatEuro(totalAmount)}${loadedDateTag}`;
+                const garParts = [];
+                if (totalGar1 > 0) garParts.push(`${totalGar1}×1A`);
+                if (totalGar3 > 0) garParts.push(`${totalGar3}×3A`);
+                const garTag = garParts.length > 0 ? ` • Gar: ${garParts.join(" + ")}` : "";
+                summaryEl.textContent = `${records.length} reg. (${invoicedRecords.length} cobradas${garTag}) • Total: ${formatEuro(totalAmount)}${loadedDateTag}`;
             }
 
             if (records.length === 0) {
@@ -911,6 +1045,8 @@
                     const currentAlmacen = (rec.almacen || "").toUpperCase();
                     const isPresetAlmacen = currentAlmacen === "" || currentAlmacen === "HUB" || currentAlmacen === "WORTEN ATLANTICO";
                     const selectDefaultVal = isPresetAlmacen ? currentAlmacen : "__CUSTOM__";
+                    const currentFranja = (rec.franjaEntrega || "").toUpperCase();
+                    const { gar1, gar3 } = getRecordWarranties(rec);
 
                     return `
                         <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/50 flex flex-col gap-2.5">
@@ -918,24 +1054,56 @@
                                 <span>Posventa: <strong class="text-red-400 font-mono text-sm">${escapeHtml(rec.posventa)}</strong></span>
                                 <span class="font-mono">${escapeHtml(rec.createdAt)}</span>
                             </div>
-                            <div class="grid grid-cols-5 gap-2">
+                            <!-- Fila 1: Número de Factura e Importe Total (€) -->
+                            <div class="grid grid-cols-2 gap-2">
                                 <input
                                     type="text"
                                     id="edit-factura-${escapeHtml(rec.id)}"
                                     value="${escapeHtml(rec.factura || "")}"
                                     placeholder="Nº Factura..."
                                     onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
-                                    class="col-span-3 h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-emerald-500"
+                                    class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-emerald-500"
                                 >
                                 <input
                                     type="text"
                                     id="edit-importe-${escapeHtml(rec.id)}"
                                     inputmode="decimal"
                                     value="${rec.amount !== null && rec.amount !== undefined ? escapeHtml(String(rec.amount).replace('.', ',')) : ""}"
-                                    placeholder="€ Opcional"
+                                    placeholder="Importe €"
                                     onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
-                                    class="col-span-2 h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-amber-200 font-mono text-sm sm:text-base font-bold tracking-wide focus:outline-none focus:border-emerald-500"
+                                    class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-amber-200 font-mono text-sm sm:text-base font-bold tracking-wide focus:outline-none focus:border-emerald-500"
                                 >
+                            </div>
+                            <!-- Fila 2: Contadores de Garantías (1 Año y 3 Años independientes) -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex items-center justify-between h-11 px-2.5 rounded-lg bg-slate-900 border border-slate-700">
+                                    <span class="text-xs font-bold text-teal-300">Gar. 1 Año</span>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" onclick="adjustWarrantyCounter('${escapeHtml(rec.id)}', 1, -1)" class="w-7 h-7 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold text-sm flex items-center justify-center">−</button>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            id="edit-gar1-${escapeHtml(rec.id)}"
+                                            value="${gar1}"
+                                            class="w-7 bg-transparent text-center font-mono text-sm font-extrabold text-white focus:outline-none"
+                                        >
+                                        <button type="button" onclick="adjustWarrantyCounter('${escapeHtml(rec.id)}', 1, 1)" class="w-7 h-7 rounded-md bg-teal-600/30 hover:bg-teal-600/50 text-teal-200 font-extrabold text-sm flex items-center justify-center">+</button>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between h-11 px-2.5 rounded-lg bg-slate-900 border border-slate-700">
+                                    <span class="text-xs font-bold text-cyan-300">Gar. 3 Años</span>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" onclick="adjustWarrantyCounter('${escapeHtml(rec.id)}', 3, -1)" class="w-7 h-7 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold text-sm flex items-center justify-center">−</button>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            id="edit-gar3-${escapeHtml(rec.id)}"
+                                            value="${gar3}"
+                                            class="w-7 bg-transparent text-center font-mono text-sm font-extrabold text-white focus:outline-none"
+                                        >
+                                        <button type="button" onclick="adjustWarrantyCounter('${escapeHtml(rec.id)}', 3, 1)" class="w-7 h-7 rounded-md bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-200 font-extrabold text-sm flex items-center justify-center">+</button>
+                                    </div>
+                                </div>
                             </div>
                             <!-- Datos Logísticos: PELIKAN y ALMACÉN -->
                             <div class="grid grid-cols-2 gap-2">
@@ -966,6 +1134,29 @@
                                 onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
                                 class="${isPresetAlmacen ? "hidden " : ""}h-11 px-3 rounded-lg bg-slate-900 border border-sky-500/50 text-sky-200 text-sm font-bold uppercase focus:outline-none focus:border-sky-400"
                             >
+                            <!-- Agendamiento de Entrega: Fecha y Franja (Mañana / Tarde) -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex flex-col">
+                                    <label for="edit-fecha-entrega-${escapeHtml(rec.id)}" class="text-[10px] font-semibold text-slate-400 px-1 mb-0.5">Fecha de entrega</label>
+                                    <input
+                                        type="date"
+                                        id="edit-fecha-entrega-${escapeHtml(rec.id)}"
+                                        value="${escapeHtml(rec.fechaEntrega || "")}"
+                                        class="h-10 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs sm:text-sm font-semibold focus:outline-none focus:border-sky-500"
+                                    >
+                                </div>
+                                <div class="flex flex-col">
+                                    <label for="edit-franja-entrega-${escapeHtml(rec.id)}" class="text-[10px] font-semibold text-slate-400 px-1 mb-0.5">Franja horaria</label>
+                                    <select
+                                        id="edit-franja-entrega-${escapeHtml(rec.id)}"
+                                        class="h-10 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold focus:outline-none focus:border-sky-500"
+                                    >
+                                        <option value="" ${currentFranja === "" ? "selected" : ""}>Sin franja</option>
+                                        <option value="MAÑANA" ${currentFranja === "MAÑANA" ? "selected" : ""}>Mañana</option>
+                                        <option value="TARDE" ${currentFranja === "TARDE" ? "selected" : ""}>Tarde</option>
+                                    </select>
+                                </div>
+                            </div>
                             <div class="flex items-center justify-end gap-2">
                                 <button type="button" onclick="cancelEditSaleRecord('${escapeHtml(rec.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
                                 <button type="button" onclick="saveInvoiceForRecord('${escapeHtml(rec.id)}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Guardar Factura</button>
@@ -975,8 +1166,13 @@
                 }
 
                 const isInvoiced = rec.status === "factura";
+                const { gar1, gar3 } = getRecordWarranties(rec);
+                const warrantyBadgesHtml = formatWarrantyBadgesHtml(gar1, gar3);
                 const hasPelikan = Boolean(rec.pelikan && rec.pelikan.trim());
                 const hasAlmacen = Boolean(rec.almacen && rec.almacen.trim());
+                const hasFechaEntrega = Boolean(rec.fechaEntrega && rec.fechaEntrega.trim());
+                const hasFranjaEntrega = Boolean(rec.franjaEntrega && rec.franjaEntrega.trim());
+                const hasLogistics = hasPelikan || hasAlmacen || hasFechaEntrega || hasFranjaEntrega;
 
                 return `
                     <div class="p-2.5 rounded-xl bg-slate-950/90 border ${isInvoiced ? "border-emerald-500/35" : "border-slate-800"} flex items-center justify-between gap-2">
@@ -989,11 +1185,13 @@
                                     ${escapeHtml(isInvoiced ? rec.factura : rec.posventa)}
                                 </span>
                                 ${isInvoiced && typeof rec.amount === "number" ? `<span class="text-xs font-mono font-bold text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded">${escapeHtml(formatEuro(rec.amount))}</span>` : ""}
+                                ${isInvoiced && warrantyBadgesHtml ? warrantyBadgesHtml : ""}
                             </div>
-                            ${(hasPelikan || hasAlmacen) ? `
+                            ${hasLogistics ? `
                                 <div class="flex items-center gap-1.5 flex-wrap mt-1">
                                     ${hasPelikan ? `<span class="text-[11px] font-mono font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 rounded">PELIKAN: ${escapeHtml(rec.pelikan)}</span>` : ""}
                                     ${hasAlmacen ? `<span class="text-[11px] font-bold text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 rounded">ALM: ${escapeHtml(rec.almacen)}</span>` : ""}
+                                    ${(hasFechaEntrega || hasFranjaEntrega) ? `<span class="text-[11px] font-bold text-amber-200 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">ENTREGA: ${escapeHtml([formatDeliveryDateDisplay(rec.fechaEntrega), rec.franjaEntrega].filter(Boolean).join(" • "))}</span>` : ""}
                                 </div>
                             ` : ""}
                             <p class="text-[11px] text-slate-400 font-mono mt-1 truncate">
@@ -1050,6 +1248,8 @@
             const invoiced = chronological.filter(r => r.status === "factura");
             const pending = chronological.filter(r => r.status !== "factura");
             const totalEur = invoiced.reduce((acc, r) => acc + (typeof r.amount === "number" ? r.amount : 0), 0);
+            const gar1Count = invoiced.reduce((acc, r) => acc + getRecordWarranties(r).gar1, 0);
+            const gar3Count = invoiced.reduce((acc, r) => acc + getRecordWarranties(r).gar3, 0);
 
             const lines = [
                 "============================================================",
@@ -1058,6 +1258,7 @@
                 `FECHA DE CIERRE : ${displayDate} (${isoDate})`,
                 `HORA DE EMISIÓN : ${getFormattedTimeES()}`,
                 `OPERACIONES     : ${chronological.length} total (${invoiced.length} cobradas / ${pending.length} pendientes)`,
+                `GARANTÍAS       : ${gar1Count} de 1 Año | ${gar3Count} de 3 Años`,
                 `TOTAL FACTURADO : ${formatEuro(totalEur)}`,
                 "------------------------------------------------------------",
                 "DETALLE CRONOLÓGICO DE OPERACIONES:",
@@ -1068,12 +1269,19 @@
                 const num = String(index + 1).padStart(2, "0");
                 if (rec.status === "factura") {
                     const amtStr = typeof rec.amount === "number" ? ` | IMPORTE: ${formatEuro(rec.amount)}` : "";
-                    lines.push(`[${num}] FACTURA: ${rec.factura}${amtStr}`);
+                    const { gar1, gar3 } = getRecordWarranties(rec);
+                    const garParts = [];
+                    if (gar1 > 0) garParts.push(`${gar1}x GAR. 1 AÑO`);
+                    if (gar3 > 0) garParts.push(`${gar3}x GAR. 3 AÑOS`);
+                    const garStr = garParts.length > 0 ? ` | GARANTÍAS: ${garParts.join(" + ")}` : "";
+                    lines.push(`[${num}] FACTURA: ${rec.factura}${amtStr}${garStr}`);
                     lines.push(`     Posventa origen: ${rec.posventa} (${rec.createdAt}) -> Cobrada: ${rec.invoicedAt}`);
-                    if ((rec.pelikan && rec.pelikan.trim()) || (rec.almacen && rec.almacen.trim())) {
-                        const logParts = [];
-                        if (rec.pelikan && rec.pelikan.trim()) logParts.push(`PELIKAN: ${rec.pelikan.trim()}`);
-                        if (rec.almacen && rec.almacen.trim()) logParts.push(`ALMACÉN: ${rec.almacen.trim()}`);
+                    const logParts = [];
+                    if (rec.pelikan && rec.pelikan.trim()) logParts.push(`PELIKAN: ${rec.pelikan.trim()}`);
+                    if (rec.almacen && rec.almacen.trim()) logParts.push(`ALMACÉN: ${rec.almacen.trim()}`);
+                    if (rec.fechaEntrega && rec.fechaEntrega.trim()) logParts.push(`FECHA ENTREGA: ${formatDeliveryDateDisplay(rec.fechaEntrega.trim())}`);
+                    if (rec.franjaEntrega && rec.franjaEntrega.trim()) logParts.push(`FRANJA: ${rec.franjaEntrega.trim()}`);
+                    if (logParts.length > 0) {
                         lines.push(`     Logística: ${logParts.join(" | ")}`);
                     }
                 } else {
@@ -1109,11 +1317,12 @@
                 try {
                     const text = String(e.target.result || "");
                     const lines = text.split(/\r?\n/);
-                    let parsedReportDate = "";
                     const parsedRecords = [];
+                    let parsedReportDate = "";
 
                     for (let i = 0; i < lines.length; i++) {
                         const line = lines[i].trim();
+                        if (!line) continue;
 
                         const dateMatch = line.match(/^FECHA DE CIERRE\s*:\s*(.+)$/i);
                         if (dateMatch) {
@@ -1121,16 +1330,31 @@
                             continue;
                         }
 
-                        // Caso 1: Factura cobrada -> [01] FACTURA: XXX | IMPORTE: 123,45 €
-                        const invMatch = line.match(/^\[\d+\]\s*FACTURA:\s*([^|]+?)(?:\s*\|\s*IMPORTE:\s*([0-9.,]+\s*€))?$/i);
+                        // Caso 1: Factura cobrada -> [01] FACTURA: XXX | IMPORTE: 123,45 € | GARANTÍAS: 1x GAR. 1 AÑO + 2x GAR. 3 AÑOS
+                        const invMatch = line.match(/^\[\d+\]\s*FACTURA:\s*([^|]+?)(?:\s*\|\s*IMPORTE:\s*([0-9.,]+\s*€))?(?:\s*\|\s*(?:GARANT[IÍ]AS?:\s*)?(.+))?$/i);
                         if (invMatch) {
                             const facturaNum = invMatch[1].trim();
                             const amountVal = invMatch[2] ? parseEuroAmount(invMatch[2]) : null;
+                            const rawGar = invMatch[3] ? invMatch[3].trim() : "";
+                            let gar1Val = 0;
+                            let gar3Val = 0;
+                            if (rawGar) {
+                                const m1 = rawGar.match(/(\d+)\s*[x×]\s*GAR\.?\s*1\s*A[ÑN]O/i);
+                                const m3 = rawGar.match(/(\d+)\s*[x×]\s*GAR\.?\s*3\s*A[ÑN]OS?/i);
+                                if (m1) gar1Val = parseInt(m1[1], 10) || 0;
+                                if (m3) gar3Val = parseInt(m3[1], 10) || 0;
+                                if (!m1 && !m3) {
+                                    if (/1\s*A[ÑN]O/i.test(rawGar)) gar1Val = 1;
+                                    if (/3\s*A[ÑN]OS?/i.test(rawGar)) gar3Val = 1;
+                                }
+                            }
                             let posventaNum = "";
                             let createdAt = "";
                             let invoicedAt = "";
                             let pelikanVal = "";
                             let almacenVal = "";
+                            let fechaEntregaVal = "";
+                            let franjaEntregaVal = "";
 
                             const nextLine = (lines[i + 1] || "").trim();
                             const originMatch = nextLine.match(/^Posventa origen:\s*(\S+)\s*\(([^)]+)\)\s*->\s*Cobrada:\s*(.+)$/i);
@@ -1150,6 +1374,10 @@
                                     if (pMatch) pelikanVal = pMatch[1].trim();
                                     const aMatch = seg.trim().match(/^ALMAC[EÉ]N:\s*(.+)$/i);
                                     if (aMatch) almacenVal = aMatch[1].trim();
+                                    const fMatch = seg.trim().match(/^FECHA ENTREGA:\s*(.+)$/i);
+                                    if (fMatch) fechaEntregaVal = parseDeliveryDateToISO(fMatch[1].trim());
+                                    const frMatch = seg.trim().match(/^FRANJA:\s*(.+)$/i);
+                                    if (frMatch) franjaEntregaVal = frMatch[1].trim().toUpperCase();
                                 });
                                 i++;
                             }
@@ -1159,8 +1387,12 @@
                                 posventa: posventaNum || "600--",
                                 factura: facturaNum,
                                 amount: amountVal,
+                                gar1: gar1Val,
+                                gar3: gar3Val,
                                 pelikan: pelikanVal,
                                 almacen: almacenVal,
+                                fechaEntrega: fechaEntregaVal,
+                                franjaEntrega: franjaEntregaVal,
                                 status: "factura",
                                 createdAt: createdAt || "--:--:--",
                                 invoicedAt: invoicedAt || "--:--:--",
@@ -1169,7 +1401,6 @@
                             continue;
                         }
 
-                        // Caso 2: Posventa pendiente -> [02] POSVENTA PENDIENTE: 600XX | Hora: HH:MM:SS
                         const posMatch = line.match(/^\[\d+\]\s*POSVENTA PENDIENTE:\s*(\S+)\s*\|\s*Hora:\s*(.+)$/i);
                         if (posMatch) {
                             parsedRecords.push({
@@ -1177,6 +1408,12 @@
                                 posventa: posMatch[1].trim(),
                                 factura: "",
                                 amount: null,
+                                gar1: 0,
+                                gar3: 0,
+                                pelikan: "",
+                                almacen: "",
+                                fechaEntrega: "",
+                                franjaEntrega: "",
                                 status: "posventa",
                                 createdAt: posMatch[2].trim(),
                                 invoicedAt: "",
@@ -1190,7 +1427,6 @@
                         return;
                     }
 
-                    // Invertimos para mantener el orden más reciente arriba igual que en la vista en vivo
                     const orderedRecords = parsedRecords.reverse();
                     saveSalesRecords(orderedRecords);
                     try {
@@ -1230,10 +1466,8 @@
             }
 
             const wordMap = {
-                // Español
                 "cero": "0", "uno": "1", "una": "1", "dos": "2", "tres": "3",
                 "cuatro": "4", "cinco": "5", "seis": "6", "siete": "7", "ocho": "8", "nueve": "9",
-                // Inglés
                 "zero": "0", "oh": "0", "o": "0", "one": "1", "two": "2", "to": "2", "too": "2",
                 "three": "3", "four": "4", "for": "4", "five": "5", "six": "6",
                 "seven": "7", "eight": "8", "ate": "8", "nine": "9"
@@ -1320,7 +1554,6 @@
 
                 for (let i = event.resultIndex; i < event.results.length; i++) {
                     if (!event.results[i].isFinal) continue;
-                    // Evaluamos las alternativas para capturar la que mejor contenga dígitos
                     let parsed = { action: "append", digits: "" };
                     for (let alt = 0; alt < event.results[i].length; alt++) {
                         const candidate = parseSpokenDigits(event.results[i][alt].transcript || "");
