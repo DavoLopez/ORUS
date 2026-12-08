@@ -210,6 +210,7 @@
                         type="text" 
                         id="barcode-result" 
                         oninput="handleManualEanInput()"
+                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); registerCurrentCodeInHistory(true); }"
                         placeholder="EAN o SKU manual..." 
                         class="w-full h-12 bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-base sm:text-xl font-bold tracking-wider py-2.5 pl-3 pr-10 rounded-xl text-center uppercase focus:outline-none focus:border-amber-500/60 transition-colors"
                     >
@@ -373,7 +374,6 @@
         let isListening = false;
         let shouldKeepListening = false;
         let voiceLang = "es-ES";
-        let manualHistoryTimer = null;
 
         const HISTORY_STORAGE_KEY = "orus_query_history_v1";
         const SALES_STORAGE_KEY = "orus_daily_sales_v1";
@@ -683,7 +683,12 @@
 
             if (formatBadge) {
                 if (code.length > 0) {
-                    const inferredFormat = formatLabel || (code.length >= 12 ? "EAN" : (code.length >= 6 ? "SKU" : "REF"));
+                    const inferredFormat = formatLabel || (
+                        code.length === 13 ? "EAN-13 (13)" :
+                        code.length === 8 ? "EAN-8 (8)" :
+                        code.length === 7 ? "SKU (7)" :
+                        `${code.length} díg.`
+                    );
                     formatBadge.textContent = inferredFormat;
                     formatBadge.classList.remove('hidden');
                 } else {
@@ -709,67 +714,12 @@
                 }
             }
 
-            clearTimeout(manualHistoryTimer);
-            if (code.length >= 5) {
-                if (saveImmediately) {
-                    addCodeToHistory(code);
-                } else {
-                    manualHistoryTimer = setTimeout(() => {
-                        addCodeToHistory(code);
-                    }, 1200);
-                }
-            }
-        }
-
-        function handleSalestoolClick() {
-            const input = document.getElementById('barcode-result');
-            const code = input ? input.value.trim().toUpperCase() : "";
-            if (!code) return;
-
-            addCodeToHistory(code);
-            input.select();
-            input.setSelectionRange(0, 99999);
-            try {
-                document.execCommand('copy');
-                showToast(`Código ${code} copiado para pegar en Salestool`, "info");
-            } catch (_) {}
-            window.getSelection()?.removeAllRanges();
-        }
-
-        function copyCode() {
-            const input = document.getElementById('barcode-result');
-            if (!input || !input.value.trim()) return;
-            const code = input.value.trim();
-
-            input.select();
-            input.setSelectionRange(0, 99999);
-            try {
-                document.execCommand('copy');
-                playBeep();
+            // Solo guarda automáticamente cuando el código viene completo (cámara o foto)
+            if (saveImmediately && code.length >= 4) {
                 addCodeToHistory(code);
-                showToast(`Copiado: ${code}`, "success");
-            } catch (_) {
-                showToast("No se pudo copiar el código", "error");
-            }
-            window.getSelection()?.removeAllRanges();
-        }
-
-        function openSalestoolWithCode() {
-            const input = document.getElementById('barcode-result');
-            const code = input ? input.value.trim().toUpperCase() : "";
-            if (code) {
-                addCodeToHistory(code);
-                input.select();
-                input.setSelectionRange(0, 99999);
-                try {
-                    document.execCommand('copy');
-                    showToast(`Copiado ${code} para pegar en Salestool`, "info");
-                } catch (_) {}
-                window.getSelection()?.removeAllRanges();
             }
         }
 
-        // --- HISTORIAL DE CONSULTAS EAN / SKU ---
         function loadQueryHistory() {
             try {
                 const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
@@ -782,16 +732,8 @@
 
         function saveQueryHistory(items) {
             try {
-                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, 60)));
             } catch (_) {}
-        }
-
-        function registerCurrentCodeInHistory() {
-            const input = document.getElementById('barcode-result');
-            const code = input ? input.value.trim().toUpperCase() : "";
-            if (code.length >= 4) {
-                addCodeToHistory(code);
-            }
         }
 
         function addCodeToHistory(code) {
@@ -851,8 +793,56 @@
                 </button>
             `).join("");
         }
+        function registerCurrentCodeInHistory(notify = false) {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (code.length >= 4) {
+                addCodeToHistory(code);
+                if (notify) {
+                    playBeep();
+                    showToast(`Guardado en historial: ${code}`, "success");
+                }
+            }
+        }
 
-        // --- CONTROL DE POSVENTAS (600XX) Y FACTURAS COBRADAS ---
+        function copyTextToClipboard(text) {
+            try {
+                const tempInput = document.createElement("textarea");
+                tempInput.value = text;
+                tempInput.setAttribute("readonly", "");
+                tempInput.style.position = "fixed";
+                tempInput.style.opacity = "0";
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                tempInput.setSelectionRange(0, tempInput.value.length);
+                const ok = document.execCommand("copy");
+                document.body.removeChild(tempInput);
+                return ok;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function copyCode() {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (!code) return;
+            addCodeToHistory(code);
+            const copied = copyTextToClipboard(code);
+            playBeep();
+            showToast(copied ? `Copiado: ${code}` : `Código listo: ${code}`, "success");
+        }
+
+        function openSalestoolWithCode() {
+            const input = document.getElementById('barcode-result');
+            const code = input ? input.value.trim().toUpperCase() : "";
+            if (code.length >= 4) {
+                addCodeToHistory(code);
+                copyTextToClipboard(code);
+                showToast(`Código ${code} copiado para Salestool`, "info");
+            }
+        }
+
         function loadSalesRecords() {
             try {
                 const raw = localStorage.getItem(SALES_STORAGE_KEY);
