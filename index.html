@@ -10,6 +10,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Librería html5-qrcode para escaneo de códigos de barras -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- Librería Tesseract.js para lectura OCR local de hojas PELIKAN -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <!-- Fuente Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Tone.js para el sonido de captura -->
@@ -28,6 +30,21 @@
             0% { top: 18%; opacity: 0.25; }
             50% { top: 82%; opacity: 1; }
             100% { top: 18%; opacity: 0.25; }
+        }
+        @keyframes dangerBlink {
+            0%, 100% {
+                background-color: rgba(220, 38, 38, 0.95);
+                border-color: #fca5a5;
+                box-shadow: 0 0 18px rgba(239, 68, 68, 0.75);
+            }
+            50% {
+                background-color: rgba(127, 29, 29, 0.95);
+                border-color: #ef4444;
+                box-shadow: 0 0 4px rgba(239, 68, 68, 0.2);
+            }
+        }
+        .danger-alert-blink {
+            animation: dangerBlink 1s infinite ease-in-out;
         }
         .laser-line {
             position: absolute;
@@ -48,8 +65,7 @@
     <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 sticky top-0 z-30">
         <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
             <div class="flex items-center gap-3">
-                <!-- Icono oficial ORUS -->
-                <div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-red-600/25 shrink-0">
+                <div class="w-10 h-10 rounded-xl overflow-hidden shadow-md shadow-red-600/20 shrink-0">
                     <svg class="w-full h-full" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect width="100" height="100" rx="18" fill="#ea2828"/>
                         <path d="M8 22 C 26 35, 44 20, 62 21 C 74 21, 84 26, 92 33 C 94 35, 92 39, 89 37 C 81 31, 72 27, 61 27 C 44 26, 25 40, 8 22 Z" fill="#ffffff"/>
@@ -60,8 +76,8 @@
                     </svg>
                 </div>
                 <div>
-                    <h1 class="font-extrabold text-lg tracking-wider text-white leading-none">ORUS</h1>
-                    <p class="text-[11px] text-slate-400 mt-1">Lector EAN • Worten Canarias</p>
+                    <h1 class="text-base font-extrabold tracking-tight text-white leading-none">ORUS</h1>
+                    <p class="text-[11px] text-slate-400 mt-1">Worten Canarias • Escáner Rápido</p>
                 </div>
             </div>
             <span id="status-badge" class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700">
@@ -328,6 +344,26 @@
                 <p class="text-xs text-slate-500 text-center py-3">Registra aquí tus posventas 600XX antes de ir a caja.</p>
             </div>
 
+            <!-- Barra de progreso OCR dinámica para lectura de hoja PELIKAN -->
+            <div id="pelikan-progress-box" class="hidden p-3.5 rounded-2xl bg-slate-950 border border-sky-500/50 shadow-lg shadow-sky-950/40 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span id="pelikan-progress-label" class="font-bold text-sky-300 flex items-center gap-2 truncate">
+                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping shrink-0"></span>
+                        <span>Analizando hoja Pelikan...</span>
+                    </span>
+                    <span id="pelikan-progress-pct" class="font-mono text-sm font-black text-emerald-300 shrink-0">0%</span>
+                </div>
+                <div class="w-full h-3 bg-slate-900 border border-slate-800 rounded-full overflow-hidden p-0.5">
+                    <div id="pelikan-progress-bar" class="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400 rounded-full transition-all duration-150 ease-out" style="width: 0%;"></div>
+                </div>
+                <div id="pelikan-progress-fields" class="flex items-center flex-wrap gap-1 text-[10px] font-mono text-slate-400">
+                    <span>Esperando lectura de campos...</span>
+                </div>
+            </div>
+
+            <!-- Input oculto para capturar/subir foto de hoja PELIKAN asociada a una línea -->
+            <input type="file" id="pelikan-photo-input" accept="image/*" class="hidden" onchange="handlePelikanPhotoSelected(event)">
+
             <!-- Acciones de Cierre Diario (Guardar .TXT y Cargar .TXT) -->
             <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-800/80">
                 <button
@@ -378,6 +414,95 @@
         const HISTORY_STORAGE_KEY = "orus_query_history_v1";
         const SALES_STORAGE_KEY = "orus_daily_sales_v1";
         const SALES_REPORT_DATE_KEY = "orus_sales_report_date_v1";
+        const OWN_BRANDS = ["KUNFT", "BECKEN"];
+        let activePelikanRecordId = null;
+        let sharedPelikanWorker = null;
+        let sharedPelikanWorkerPromise = null;
+        let currentOcrStageBase = 0;
+        let currentOcrStageSpan = 100;
+        let smoothProgressTimer = null;
+        let displayedProgressPct = 0;
+        let targetProgressPct = 0;
+
+        function setPelikanProgress(visible, percent = 0, label = "Analizando hoja Pelikan...", detectedFields = null) {
+            const box = document.getElementById("pelikan-progress-box");
+            const bar = document.getElementById("pelikan-progress-bar");
+            const pct = document.getElementById("pelikan-progress-pct");
+            const lbl = document.getElementById("pelikan-progress-label");
+            const fieldsEl = document.getElementById("pelikan-progress-fields");
+            if (!box || !bar || !pct || !lbl) return;
+
+            if (!visible) {
+                if (smoothProgressTimer) {
+                    clearInterval(smoothProgressTimer);
+                    smoothProgressTimer = null;
+                }
+                displayedProgressPct = 0;
+                targetProgressPct = 0;
+                box.classList.add("hidden");
+                bar.style.width = "0%";
+                pct.textContent = "0%";
+                if (fieldsEl) fieldsEl.innerHTML = `<span>Esperando lectura de campos...</span>`;
+                return;
+            }
+
+            targetProgressPct = Math.max(targetProgressPct, Math.min(100, Math.round(percent)));
+            if (percent === 0) {
+                displayedProgressPct = 0;
+                targetProgressPct = 0;
+            }
+
+            box.classList.remove("hidden");
+            lbl.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping shrink-0"></span><span class="truncate">${escapeHtml(label)}</span>`;
+
+            if (fieldsEl && detectedFields) {
+                const tags = [
+                    { key: "factura", label: "Factura" },
+                    { key: "pelikan", label: "Pelikan" },
+                    { key: "fechaEntrega", label: "Fecha" },
+                    { key: "franjaEntrega", label: "Franja" },
+                    { key: "tipoServicio", label: "Servicio" },
+                    { key: "marca", label: "Marca" }
+                ];
+                fieldsEl.innerHTML = tags.map(t => {
+                    const ok = Boolean(detectedFields[t.key]);
+                    return `<span class="px-1.5 py-0.5 rounded ${ok ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-bold" : "bg-slate-900 text-slate-500 border border-slate-800"}">${ok ? "✓" : "•"} ${t.label}</span>`;
+                }).join("");
+            }
+
+            if (!smoothProgressTimer) {
+                smoothProgressTimer = setInterval(() => {
+                    if (displayedProgressPct < targetProgressPct) {
+                        const step = Math.max(1, Math.ceil((targetProgressPct - displayedProgressPct) * 0.28));
+                        displayedProgressPct = Math.min(targetProgressPct, displayedProgressPct + step);
+                        bar.style.width = `${displayedProgressPct}%`;
+                        pct.textContent = `${displayedProgressPct}%`;
+                    }
+                }, 45);
+            }
+        }
+
+        async function getWarmPelikanWorker() {
+            if (sharedPelikanWorker) return sharedPelikanWorker;
+            if (!sharedPelikanWorkerPromise && typeof Tesseract !== "undefined") {
+                sharedPelikanWorkerPromise = (async () => {
+                    const worker = await Tesseract.createWorker("eng", 1, {
+                        logger: (m) => {
+                            if (m && m.status === "recognizing text" && typeof m.progress === "number") {
+                                const overall = currentOcrStageBase + m.progress * currentOcrStageSpan;
+                                setPelikanProgress(true, overall, "Leyendo datos de Pelikan...");
+                            }
+                        }
+                    });
+                    sharedPelikanWorker = worker;
+                    return worker;
+                })().catch((err) => {
+                    sharedPelikanWorkerPromise = null;
+                    throw err;
+                });
+            }
+            return sharedPelikanWorkerPromise;
+        }
 
         function getFormattedDateES() {
             const now = new Date();
@@ -445,6 +570,480 @@
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#39;");
+        }
+
+        function isOwnBrand(brand) {
+            const clean = String(brand || "").trim().toUpperCase();
+            if (!clean) return false;
+            return OWN_BRANDS.some(b => clean.includes(b));
+        }
+
+        function normalizeFranjaLabel(raw) {
+            const val = String(raw || "").trim().toUpperCase();
+            if (!val) return "";
+            if (val.includes("09:00") || val.includes("9:00") || val.includes("15:00 -") === false && val.includes("MAÑANA")) {
+                if (val.includes("15:00 - 20:00") || val.includes("15:00-20:00") || val.includes("TARDE")) {
+                    return "15:00 - 20:00 (TARDE)";
+                }
+                return "09:00 - 15:00 (MAÑANA)";
+            }
+            if (val.includes("15:00") || val.includes("20:00") || val.includes("TARDE")) {
+                return "15:00 - 20:00 (TARDE)";
+            }
+            return val;
+        }
+
+        function formatServiceTypeBadgeHtml(tipoServicio) {
+            const val = String(tipoServicio || "").trim().toUpperCase();
+            if (!val) return "";
+            if (val.includes("EXPRESS")) {
+                return `<span class="text-[11px] font-extrabold text-orange-950 bg-orange-400 border border-orange-300 px-1.5 py-0.5 rounded uppercase">EXPRESS</span>`;
+            }
+            return `<span class="text-[11px] font-extrabold text-yellow-950 bg-yellow-300 border border-yellow-200 px-1.5 py-0.5 rounded uppercase">${escapeHtml(val)}</span>`;
+        }
+
+        function formatBrandBadgeHtml(marca) {
+            const val = String(marca || "").trim().toUpperCase();
+            if (!val) return "";
+            if (isOwnBrand(val)) {
+                return `<span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-200 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded uppercase">
+                    <span>${escapeHtml(val)}</span>
+                    <span class="px-1 py-0.2 rounded bg-yellow-300 text-yellow-950 font-black text-[10px]">PROPIA</span>
+                </span>`;
+            }
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-200 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded uppercase">
+                <span>${escapeHtml(val)}</span>
+                <span class="px-1 py-0.2 rounded bg-[#39ff14] text-slate-950 font-black text-[10px]">NO PROPIA</span>
+            </span>`;
+        }
+
+        function triggerPelikanCapture(recordId) {
+            activePelikanRecordId = recordId;
+            const input = document.getElementById('pelikan-photo-input');
+            if (input) {
+                input.value = "";
+                input.click();
+            }
+        }
+
+        function loadImageFromFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderRotatedCanvasDataUrl(img, degrees, isCroppedSnippet = false) {
+            const maxDim = isCroppedSnippet ? 1850 : 2100;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            const scale = Math.min(1, maxDim / Math.max(w, h));
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+
+            const rotCanvas = document.createElement("canvas");
+            const rotCtx = rotCanvas.getContext("2d");
+            const rad = (degrees * Math.PI) / 180;
+
+            if (degrees === 90 || degrees === 270) {
+                rotCanvas.width = h;
+                rotCanvas.height = w;
+            } else {
+                rotCanvas.width = w;
+                rotCanvas.height = h;
+            }
+
+            rotCtx.fillStyle = "#ffffff";
+            rotCtx.fillRect(0, 0, rotCanvas.width, rotCanvas.height);
+            rotCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+            rotCtx.rotate(rad);
+            rotCtx.drawImage(img, -w / 2, -h / 2, w, h);
+
+            // Si ya es un recorte del bloque de datos, lo usamos completo; si es hoja A4 entera, recortamos el 52% superior de datos
+            const outHeight = isCroppedSnippet ? rotCanvas.height : Math.round(rotCanvas.height * 0.52);
+            const outCanvas = document.createElement("canvas");
+            outCanvas.width = rotCanvas.width;
+            outCanvas.height = outHeight;
+            const outCtx = outCanvas.getContext("2d");
+            outCtx.drawImage(rotCanvas, 0, 0, rotCanvas.width, outHeight, 0, 0, rotCanvas.width, outHeight);
+
+            // Escala de grises suave sin quemar trazos finos de fecha, hora o código de envío
+            try {
+                const imgData = outCtx.getImageData(0, 0, outCanvas.width, outCanvas.height);
+                const data = imgData.data;
+                for (let i = 0; i < data.length; i += 4) {
+                    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                    const balanced = Math.max(0, Math.min(255, (lum - 128) * 1.18 + 134));
+                    data[i] = balanced;
+                    data[i + 1] = balanced;
+                    data[i + 2] = balanced;
+                }
+                outCtx.putImageData(imgData, 0, 0);
+            } catch (_) {}
+
+            return outCanvas.toDataURL("image/jpeg", 0.94);
+        }
+
+        function scorePelikanOcrText(text) {
+            const upper = String(text || "").toUpperCase();
+            let score = 0;
+            const keywords = [
+                "FACTURA", "IDENTIFICADOR", "ENVIO", "ENVÍO", "REALIZACION", "REALIZACIÓN",
+                "SERVICIO", "STANDARD", "STANDAR", "EXPRESS", "DESCRIPCION", "DESCRIPCIÓN",
+                "ENTREGA", "CONSUMIDOR", "WORTEN", "HUB", "FECHA", "HORA"
+            ];
+            keywords.forEach(kw => {
+                if (upper.includes(kw)) score += 3;
+            });
+            if (/[A-Z]{2,4}\d{2,4}\/\d{4,8}/.test(upper)) score += 10;
+            if (/\d{2}\s*[\/\-]\s*\d{2}\s*[\/\-]\s*20\d{2}/.test(upper)) score += 8;
+            if (/(?:0?9|15)\s*[:.]\s*00/.test(upper.replace(/O/g, "0"))) score += 6;
+            return score;
+        }
+
+        function extractBrandFromDescription(upperText) {
+            const knownBrands = [
+                "KUNFT", "BECKEN", "HISENSE", "BOSCH", "BALAY", "SIEMENS", "LG", "SAMSUNG",
+                "WHIRLPOOL", "INDESIT", "CANDY", "HOOVER", "HAIER", "BEKO", "AEG", "ELECTROLUX",
+                "ZANUSSI", "TEKA", "CATA", "MEIRELES", "SMEGG", "SMEG", "MIELE", "LIEBHERR",
+                "DAITSU", "FUJITSU", "MITSUBISHI", "DELONGHI", "CECOTEC", "PHILIPS", "SONY",
+                "TCL", "XIAOMI", "ORBEGOZO", "TAURUS", "ROWENTA", "MOULINEX", "BRAUN", "FAGOR"
+            ];
+
+            const lines = upperText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const descCandidates = lines.filter(l =>
+                /(?:SECADORA|LAVADORA|FRIGOR[IÍ]FICO|COMBI|CONGELADOR|LAVAVAJILLAS|HORNO|PLACA|VITROCER[AÁ]MICA|INDUCCI[OÓ]N|CAMPANA|MICROONDAS|TERMO|AIRE|TELEVISOR|TV|HUB|\(\d{4}\))/.test(l) &&
+                !/RAEE|CONDICIONES|RETIRADA|DESCONECTAD/.test(l)
+            );
+
+            const searchPool = descCandidates.length > 0 ? descCandidates.join(" ") : upperText;
+
+            for (const brand of knownBrands) {
+                const regex = new RegExp(`\\b${brand}\\b`, "i");
+                if (regex.test(searchPool)) {
+                    return brand === "SMEGG" ? "SMEG" : brand;
+                }
+            }
+
+            // Fallback: palabra inmediatamente posterior al tipo de electrodoméstico
+            const applianceMatch = searchPool.match(/\b(?:SECADORA|LAVADORA|FRIGOR[IÍ]FICO|COMBI|CONGELADOR|LAVAVAJILLAS|HORNO|PLACA|CAMPANA|MICROONDAS|TERMO|TELEVISOR)\s+([A-Z]{3,15})\b/);
+            if (applianceMatch && applianceMatch[1]) {
+                const candidate = applianceMatch[1].trim();
+                const stopWords = ["SERIES", "SERIE", "BLANCO", "INOX", "NEGRO", "CON", "SIN", "PARA", "CARGA"];
+                if (!stopWords.includes(candidate)) return candidate;
+            }
+
+            return "";
+        }
+
+        function parsePelikanOcrText(rawText) {
+            const upper = String(rawText || "").toUpperCase();
+            const lines = upper.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+            // 1. Número de Factura (ej. JAQ002/017293, tolerando confusiones OCR como O->0 o / leído como 1/I/espacio)
+            const normalizeInvoiceCandidate = (raw) => {
+                const compact = String(raw || "").replace(/\s+/g, "").toUpperCase();
+                // Caso con barra explícita: JAQ002/017293
+                const slashMatch = compact.match(/^([A-Z]{2,5})([A-Z0-9]{2,4})\/([A-Z0-9]{4,8})$/);
+                if (slashMatch) {
+                    const prefix = slashMatch[1];
+                    const storeDigits = slashMatch[2].replace(/[OQ]/g, "0").replace(/[IL]/g, "1");
+                    const seqDigits = slashMatch[3].replace(/[OQ]/g, "0").replace(/[IL]/g, "1");
+                    if (/^\d+$/.test(storeDigits) && /^\d+$/.test(seqDigits)) {
+                        return `${prefix}${storeDigits}/${seqDigits}`;
+                    }
+                }
+                // Caso donde la barra '/' fue leída como '1', 'I' o 'L' en medio de 9-11 dígitos (ej. JAQ0021017293 -> JAQ002/017293)
+                const mergedMatch = compact.match(/^([A-Z]{2,5})([0-9OQ]{3})[\/1IL]([0-9OQ]{5,7})$/);
+                if (mergedMatch) {
+                    const prefix = mergedMatch[1];
+                    const storeDigits = mergedMatch[2].replace(/[OQ]/g, "0");
+                    const seqDigits = mergedMatch[3].replace(/[OQ]/g, "0");
+                    return `${prefix}${storeDigits}/${seqDigits}`;
+                }
+                return "";
+            };
+
+            let factura = "";
+            // Prioridad A: buscar justo debajo o en la línea de NÚMERO FACTURA
+            for (let i = 0; i < lines.length; i++) {
+                if (/N[UÚ]MERO\s*FACTURA|FACTURA/.test(lines[i])) {
+                    for (let j = i; j <= Math.min(i + 4, lines.length - 1); j++) {
+                        const tokens = lines[j].replace(/[^A-Z0-9\/]/g, " ").split(/\s+/).filter(Boolean);
+                        for (const tok of tokens) {
+                            const norm = normalizeInvoiceCandidate(tok);
+                            if (norm) {
+                                factura = norm;
+                                break;
+                            }
+                        }
+                        if (factura) break;
+                    }
+                    if (factura) break;
+                }
+            }
+            // Prioridad B: búsqueda global en todo el bloque superior
+            if (!factura) {
+                const allTokens = upper.replace(/[^A-Z0-9\/]/g, " ").split(/\s+/).filter(Boolean);
+                for (const tok of allTokens) {
+                    const norm = normalizeInvoiceCandidate(tok);
+                    if (norm) {
+                        factura = norm;
+                        break;
+                    }
+                }
+            }
+
+            // 2. Identificador de Envío / Pelikan (8 caracteres alfanuméricos exactos, ej. VVJ73MEQ)
+            let pelikan = "";
+            const pelikanBlocklist = /^(?:FACTURA|IDENTIFICADOR|ENVIO|ENVÍO|FECHA|HORA|TIPO|SERVICIO|STANDARD|STANDAR|EXPRESS|DATOS|UBICACION|UBICACIÓN|NOTAS|REALIZACION|REALIZACIÓN|PREVISTA|HISENSE|SECADORA|LAVADORA|ENTREGA|RECOGIDA|APARTAMENTOS|CONSUMIDOR|ATLANTICO|ATLÁNTICO|TELEFONO|TELÉFONO|CLIENTE|DOCUMENTO|VENTA|PROCESO|CANARIAS|SOPORTE|TERMINOS|TÉRMINOS|DESCRIPCION|DESCRIPCIÓN)$/;
+            const isValidPelikanCode = (token) => {
+                if (!token || token.length !== 8) return false;
+                if (!/^[A-Z0-9]{8}$/.test(token)) return false;
+                if (!/[A-Z]{2,}/.test(token) || !/\d/.test(token)) return false;
+                if (/^\d+$/.test(token)) return false;
+                if (pelikanBlocklist.test(token)) return false;
+                if (factura && factura.replace(/\//g, "").includes(token)) return false;
+                return true;
+            };
+
+            for (let i = 0; i < lines.length; i++) {
+                if (/IDENTIFICADOR|ENV[IÍ]O/.test(lines[i])) {
+                    for (let j = i; j <= Math.min(i + 5, lines.length - 1); j++) {
+                        const cleanedLine = lines[j].replace(/[^A-Z0-9\s\/]/g, " ");
+                        const tokens = cleanedLine.match(/\b[A-Z0-9]{8}\b/g) || [];
+                        const validToken = tokens.find(isValidPelikanCode);
+                        if (validToken) {
+                            pelikan = validToken;
+                            break;
+                        }
+                    }
+                    if (pelikan) break;
+                }
+            }
+            if (!pelikan && factura) {
+                const invIdx = lines.findIndex(l => l.includes(factura) || /[A-Z]{2,4}\d{2,4}\/\d{4,8}/.test(l));
+                if (invIdx !== -1) {
+                    const nearInvText = lines.slice(Math.max(0, invIdx - 1), Math.min(lines.length, invIdx + 4)).join(" ");
+                    const tokens = nearInvText.match(/\b[A-Z0-9]{8}\b/g) || [];
+                    const validNear = tokens.find(isValidPelikanCode);
+                    if (validNear) pelikan = validNear;
+                }
+            }
+
+            // 3. Fecha prevista de realización (priorizando la que aparece cerca de FECHA/REALIZACIÓN)
+            let fechaEntrega = "";
+            for (let i = 0; i < lines.length; i++) {
+                if (/FECHA|REALIZACI[OÓ]N|PREVISTA/.test(lines[i])) {
+                    const windowText = lines.slice(i, Math.min(i + 5, lines.length)).join(" ").replace(/[OQ]/g, "0");
+                    const nearDate = windowText.match(/\b(\d{2})\s*[\/\-.,]\s*(\d{2})\s*[\/\-.,]\s*(20\d{2})\b/);
+                    if (nearDate) {
+                        fechaEntrega = `${nearDate[3]}-${nearDate[2]}-${nearDate[1]}`;
+                        break;
+                    }
+                }
+            }
+            if (!fechaEntrega) {
+                const normalizedDatesText = upper.replace(/[OQ]/g, "0");
+                const allDates = [...normalizedDatesText.matchAll(/\b(\d{2})\s*[\/\-.,]\s*(\d{2})\s*[\/\-.,]\s*(20\d{2})\b/g)];
+                if (allDates.length > 0) {
+                    const chosen = allDates[0];
+                    fechaEntrega = `${chosen[3]}-${chosen[2]}-${chosen[1]}`;
+                }
+            }
+
+            // 4. Franja horaria (09:00 - 15:00 o 15:00 - 20:00)
+            let franjaEntrega = "";
+            const timeNormalized = upper.replace(/[OQ]/g, "0").replace(/[IL]/g, "1");
+            const relevantTimeLines = lines
+                .filter(l => !/PERIODO\s+DE\s+ENTREGA|MA[ÑN]ANA:\s*09:00|TARDE:\s*15:00/.test(l))
+                .join(" ")
+                .replace(/[OQ]/g, "0")
+                .replace(/[IL]/g, "1");
+            const timePool = relevantTimeLines || timeNormalized;
+
+            if (/15\s*[:.;]?\s*00\s*[-–—~\s]+\s*20\s*[:.;]?\s*00/.test(timePool)) {
+                franjaEntrega = "15:00 - 20:00 (TARDE)";
+            } else if (/0?9\s*[:.;]?\s*00\s*[-–—~\s]+\s*15\s*[:.;]?\s*00/.test(timePool)) {
+                franjaEntrega = "09:00 - 15:00 (MAÑANA)";
+            } else if (/\b20\s*[:.;]\s*00\b/.test(timePool)) {
+                franjaEntrega = "15:00 - 20:00 (TARDE)";
+            } else if (/\b0?9\s*[:.;]\s*00\b/.test(timePool)) {
+                franjaEntrega = "09:00 - 15:00 (MAÑANA)";
+            }
+
+            // 5. Tipo de Servicio (STANDARD / EXPRESS)
+            let tipoServicio = "";
+            if (/\bEXPRESS\b/.test(upper)) {
+                tipoServicio = "EXPRESS";
+            } else if (/\bSTANDAR[D]?\b/.test(upper)) {
+                tipoServicio = "STANDARD";
+            }
+
+            // 6. Almacén desde la línea de descripción (ej. (1975) HUB GC -> HUB)
+            let almacen = "";
+            if (/\bHUB\b/.test(upper)) {
+                almacen = "HUB";
+            } else if (/WORTEN\s+ATL[AÁ]NTICO/.test(upper)) {
+                almacen = "WORTEN ATLANTICO";
+            }
+
+            // 7. Marca del electrodoméstico
+            const marca = extractBrandFromDescription(upper);
+
+            return {
+                factura,
+                pelikan,
+                fechaEntrega,
+                franjaEntrega,
+                tipoServicio,
+                almacen,
+                marca
+            };
+        }
+
+        function countExtractedPelikanFields(ext) {
+            return [
+                ext.factura,
+                ext.pelikan,
+                ext.fechaEntrega,
+                ext.franjaEntrega,
+                ext.tipoServicio,
+                ext.marca
+            ].filter(Boolean).length;
+        }
+
+        async function handlePelikanPhotoSelected(event) {
+            const file = event.target.files && event.target.files[0];
+            const targetId = activePelikanRecordId;
+            if (!file || !targetId) return;
+
+            if (typeof Tesseract === "undefined") {
+                showToast("El lector OCR aún está cargando, inténtalo en un segundo", "error");
+                return;
+            }
+
+            updateStatusBadge("Leyendo hoja Pelikan...", "detected");
+            let bestExtracted = {
+                factura: "",
+                pelikan: "",
+                fechaEntrega: "",
+                franjaEntrega: "",
+                tipoServicio: "",
+                almacen: "",
+                marca: ""
+            };
+            setPelikanProgress(true, 0, "Cargando imagen en alta definición...", bestExtracted);
+
+            try {
+                currentOcrStageBase = 5;
+                currentOcrStageSpan = 15;
+                setPelikanProgress(true, 10, "Preparando motor de lectura...", bestExtracted);
+                const [img, worker] = await Promise.all([
+                    loadImageFromFile(file),
+                    getWarmPelikanWorker()
+                ]);
+
+                const isLandscapePhoto = (img.naturalWidth || img.width) >= (img.naturalHeight || img.height);
+                const aspectRatio = (img.naturalWidth || img.width) / Math.max(1, (img.naturalHeight || img.height));
+                const isCroppedSnippet = aspectRatio >= 1.75 || aspectRatio <= 0.57;
+                const anglesToTry = isLandscapePhoto ? [0, 270, 90] : [270, 90, 0];
+                let bestFieldCount = -1;
+                let bestScore = -1;
+
+                for (let idx = 0; idx < anglesToTry.length; idx++) {
+                    const angle = anglesToTry[idx];
+                    currentOcrStageBase = 20 + idx * 25;
+                    currentOcrStageSpan = 24;
+                    setPelikanProgress(true, currentOcrStageBase, `Escaneando hoja (${idx + 1}/${anglesToTry.length})...`, bestExtracted);
+
+                    const dataUrl = renderRotatedCanvasDataUrl(img, angle, isCroppedSnippet);
+                    const result = await worker.recognize(dataUrl);
+                    const text = (result && result.data && result.data.text) || "";
+                    const parsed = parsePelikanOcrText(text);
+                    const fieldCount = countExtractedPelikanFields(parsed);
+                    const score = scorePelikanOcrText(text);
+
+                    // Tomamos íntegramente el ángulo ganador sin mezclar textos de orientaciones invertidas
+                    if (score > bestScore || (score === bestScore && fieldCount > bestFieldCount)) {
+                        bestFieldCount = fieldCount;
+                        bestScore = score;
+                        bestExtracted = { ...parsed };
+                    }
+
+                    const currentCount = countExtractedPelikanFields(bestExtracted);
+                    setPelikanProgress(
+                        true,
+                        currentOcrStageBase + 22,
+                        `Detectados ${currentCount}/6 campos...`,
+                        bestExtracted
+                    );
+
+                    // Si la foto ya viene recortada al bloque de datos en horizontal, basta con la primera lectura si reconoce campos
+                    if ((isCroppedSnippet && isLandscapePhoto && currentCount >= 3) || (score >= 18 && currentCount >= 5)) {
+                        break;
+                    }
+                }
+
+                setPelikanProgress(true, 100, "¡Lectura completada!", bestExtracted);
+
+                const records = loadSalesRecords().map(r => {
+                    if (r.id !== targetId) {
+                        return { ...r, isEditing: false };
+                    }
+                    return {
+                        ...r,
+                        factura: bestExtracted.factura || r.factura || "",
+                        pelikan: bestExtracted.pelikan || r.pelikan || "",
+                        almacen: bestExtracted.almacen || r.almacen || "",
+                        fechaEntrega: bestExtracted.fechaEntrega || r.fechaEntrega || "",
+                        franjaEntrega: bestExtracted.franjaEntrega || r.franjaEntrega || "",
+                        tipoServicio: bestExtracted.tipoServicio || r.tipoServicio || "",
+                        marca: bestExtracted.marca || r.marca || "",
+                        isEditing: true
+                    };
+                });
+
+                saveSalesRecords(records);
+                renderSalesRecords();
+                playBeep();
+
+                const foundCount = countExtractedPelikanFields(bestExtracted);
+                showToast(
+                    foundCount > 0
+                        ? `Pelikan leído (${foundCount}/6 datos). Revisa y añade el importe €`
+                        : "Foto procesada. Completa o corrige los datos manualmente",
+                    foundCount > 0 ? "success" : "info"
+                );
+
+                setTimeout(() => {
+                    setPelikanProgress(false);
+                    const amtInput = document.getElementById(`edit-importe-${targetId}`);
+                    const invInput = document.getElementById(`edit-factura-${targetId}`);
+                    if (bestExtracted.factura && amtInput) amtInput.focus();
+                    else if (invInput) invInput.focus();
+                }, 650);
+            } catch (err) {
+                setPelikanProgress(false);
+                // Fallback de contingencia: abrir igualmente la edición manual para que nunca te quedes bloqueado
+                const records = loadSalesRecords().map(r => ({
+                    ...r,
+                    isEditing: r.id === targetId
+                }));
+                saveSalesRecords(records);
+                renderSalesRecords();
+                showToast("No se pudo leer automático; abriendo edición manual", "error");
+            } finally {
+                updateStatusBadge(isScanning ? "Cámara activa" : "Listo", isScanning ? "active" : "neutral");
+                event.target.value = "";
+            }
         }
 
         function formatWarrantyBadgesHtml(gar1, gar3) {
@@ -564,8 +1163,8 @@
                     {
                         fps: 12,
                         qrbox: (viewfinderWidth, viewfinderHeight) => ({
-                            width: Math.min(Math.floor(viewfinderWidth * 0.82), 340),
-                            height: Math.min(Math.floor(viewfinderHeight * 0.55), 180)
+                            width: Math.max(50, Math.min(Math.floor(viewfinderWidth * 0.82), 340)),
+                            height: Math.max(50, Math.min(Math.floor(viewfinderHeight * 0.55), 180))
                         }),
                         aspectRatio: 1.333333
                     },
@@ -882,6 +1481,8 @@
                 almacen: "",
                 fechaEntrega: "",
                 franjaEntrega: "",
+                tipoServicio: "",
+                marca: "",
                 status: "posventa",
                 createdAt: getFormattedTimeES(),
                 invoicedAt: "",
@@ -938,6 +1539,8 @@
             const almacenCustom = document.getElementById(`edit-almacen-custom-${id}`);
             const fechaEntregaInput = document.getElementById(`edit-fecha-entrega-${id}`);
             const franjaEntregaSelect = document.getElementById(`edit-franja-entrega-${id}`);
+            const tipoServicioSelect = document.getElementById(`edit-tipo-servicio-${id}`);
+            const marcaInput = document.getElementById(`edit-marca-${id}`);
             if (!invInput) return;
 
             const facturaVal = invInput.value.trim().toUpperCase();
@@ -961,6 +1564,8 @@
             }
             const fechaEntregaVal = fechaEntregaInput ? fechaEntregaInput.value.trim() : "";
             const franjaEntregaVal = franjaEntregaSelect ? franjaEntregaSelect.value.trim().toUpperCase() : "";
+            const tipoServicioVal = tipoServicioSelect ? tipoServicioSelect.value.trim().toUpperCase() : "";
+            const marcaVal = marcaInput ? marcaInput.value.trim().toUpperCase() : "";
 
             const records = loadSalesRecords().map(r => {
                 if (r.id !== id) return r;
@@ -975,6 +1580,8 @@
                     almacen: almacenVal,
                     fechaEntrega: fechaEntregaVal,
                     franjaEntrega: franjaEntregaVal,
+                    tipoServicio: tipoServicioVal,
+                    marca: marcaVal,
                     status: "factura",
                     invoicedAt: r.invoicedAt || getFormattedTimeES(),
                     isEditing: false
@@ -1035,14 +1642,37 @@
                     const currentAlmacen = (rec.almacen || "").toUpperCase();
                     const isPresetAlmacen = currentAlmacen === "" || currentAlmacen === "HUB" || currentAlmacen === "WORTEN ATLANTICO";
                     const selectDefaultVal = isPresetAlmacen ? currentAlmacen : "__CUSTOM__";
-                    const currentFranja = (rec.franjaEntrega || "").toUpperCase();
+                    const currentFranja = normalizeFranjaLabel(rec.franjaEntrega || "");
+                    const currentServicio = (rec.tipoServicio || "").toUpperCase();
+                    const currentMarca = (rec.marca || "").toUpperCase();
                     const { gar1, gar3 } = getRecordWarranties(rec);
+                    const missingInvoiceWarning = !(rec.factura && rec.factura.trim());
 
                     return `
-                        <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/50 flex flex-col gap-2.5">
-                            <div class="flex items-center justify-between text-xs text-slate-400">
+                        <div class="p-3 rounded-xl bg-slate-950 border ${missingInvoiceWarning ? "border-red-500" : "border-amber-500/50"} flex flex-col gap-2.5">
+                            ${missingInvoiceWarning ? `
+                                <div class="danger-alert-blink px-3 py-2 rounded-xl border-2 text-white flex items-start gap-2">
+                                    <span class="text-base leading-none shrink-0 mt-0.5">⚠️</span>
+                                    <div class="text-[11px] leading-snug">
+                                        <p class="font-black uppercase tracking-wider text-white">PROCESO NO CERRADO</p>
+                                        <p class="font-semibold text-red-100 mt-0.5">Por favor, ingrese el número de factura y proceso (cuando corresponda). Sin factura no hay envío.</p>
+                                    </div>
+                                </div>
+                            ` : ""}
+                            <div class="flex items-center justify-between gap-2 text-xs text-slate-400">
                                 <span>Posventa: <strong class="text-red-400 font-mono text-sm">${escapeHtml(rec.posventa)}</strong></span>
-                                <span class="font-mono">${escapeHtml(rec.createdAt)}</span>
+                                <button
+                                    type="button"
+                                    onclick="triggerPelikanCapture('${escapeHtml(rec.id)}')"
+                                    title="Capturar o subir foto de hoja Pelikan"
+                                    class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-bold text-[11px] flex items-center gap-1.5 transition-colors"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    </svg>
+                                    <span>Foto Pelikan</span>
+                                </button>
                             </div>
                             <!-- Fila 1: Número de Factura e Importe Total (€) -->
                             <div class="grid grid-cols-2 gap-2">
@@ -1050,16 +1680,16 @@
                                     type="text"
                                     id="edit-factura-${escapeHtml(rec.id)}"
                                     value="${escapeHtml(rec.factura || "")}"
-                                    placeholder="Nº Factura..."
+                                    placeholder="Nº Factura (OBLIGATORIO)..."
                                     onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
-                                    class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-emerald-500"
+                                    class="h-11 px-3 rounded-lg bg-slate-900 border ${missingInvoiceWarning ? "border-red-500 ring-2 ring-red-500/40" : "border-slate-700"} text-emerald-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-emerald-500"
                                 >
                                 <input
                                     type="text"
                                     id="edit-importe-${escapeHtml(rec.id)}"
                                     inputmode="decimal"
                                     value="${rec.amount !== null && rec.amount !== undefined ? escapeHtml(String(rec.amount).replace('.', ',')) : ""}"
-                                    placeholder="Importe €"
+                                    placeholder="Importe € (Manual)"
                                     onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
                                     class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-amber-200 font-mono text-sm sm:text-base font-bold tracking-wide focus:outline-none focus:border-emerald-500"
                                 >
@@ -1101,7 +1731,7 @@
                                     type="text"
                                     id="edit-pelikan-${escapeHtml(rec.id)}"
                                     value="${escapeHtml(rec.pelikan || "")}"
-                                    placeholder="PELIKAN (Opcional)"
+                                    placeholder="ID Envío Pelikan..."
                                     onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
                                     class="h-11 px-3 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-mono text-sm sm:text-base font-bold tracking-wide uppercase focus:outline-none focus:border-sky-500"
                                 >
@@ -1124,7 +1754,32 @@
                                 onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
                                 class="${isPresetAlmacen ? "hidden " : ""}h-11 px-3 rounded-lg bg-slate-900 border border-sky-500/50 text-sky-200 text-sm font-bold uppercase focus:outline-none focus:border-sky-400"
                             >
-                            <!-- Agendamiento de Entrega: Fecha y Franja (Mañana / Tarde) -->
+                            <!-- Tipo de Servicio (STANDARD / EXPRESS) y Marca (PROPIA / NO PROPIA) -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="flex flex-col">
+                                    <label for="edit-tipo-servicio-${escapeHtml(rec.id)}" class="text-[10px] font-semibold text-slate-400 px-1 mb-0.5">Tipo de servicio</label>
+                                    <select
+                                        id="edit-tipo-servicio-${escapeHtml(rec.id)}"
+                                        class="h-10 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold focus:outline-none focus:border-amber-500"
+                                    >
+                                        <option value="" ${currentServicio === "" ? "selected" : ""}>Sin especificar</option>
+                                        <option value="STANDARD" ${currentServicio === "STANDARD" || currentServicio === "STANDAR" ? "selected" : ""}>STANDARD</option>
+                                        <option value="EXPRESS" ${currentServicio === "EXPRESS" ? "selected" : ""}>EXPRESS</option>
+                                    </select>
+                                </div>
+                                <div class="flex flex-col">
+                                    <label for="edit-marca-${escapeHtml(rec.id)}" class="text-[10px] font-semibold text-slate-400 px-1 mb-0.5">Marca (KUNFT/BECKEN = Propia)</label>
+                                    <input
+                                        type="text"
+                                        id="edit-marca-${escapeHtml(rec.id)}"
+                                        value="${escapeHtml(currentMarca)}"
+                                        placeholder="Ej: HISENSE, KUNFT..."
+                                        onkeydown="if(event.key==='Enter') saveInvoiceForRecord('${escapeHtml(rec.id)}')"
+                                        class="h-10 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs sm:text-sm font-bold uppercase focus:outline-none focus:border-amber-500"
+                                    >
+                                </div>
+                            </div>
+                            <!-- Agendamiento de Entrega: Fecha y Franja (09:00 - 15:00 / 15:00 - 20:00) -->
                             <div class="grid grid-cols-2 gap-2">
                                 <div class="flex flex-col">
                                     <label for="edit-fecha-entrega-${escapeHtml(rec.id)}" class="text-[10px] font-semibold text-slate-400 px-1 mb-0.5">Fecha de entrega</label>
@@ -1142,8 +1797,8 @@
                                         class="h-10 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold focus:outline-none focus:border-sky-500"
                                     >
                                         <option value="" ${currentFranja === "" ? "selected" : ""}>Sin franja</option>
-                                        <option value="MAÑANA" ${currentFranja === "MAÑANA" ? "selected" : ""}>Mañana</option>
-                                        <option value="TARDE" ${currentFranja === "TARDE" ? "selected" : ""}>Tarde</option>
+                                        <option value="09:00 - 15:00 (MAÑANA)" ${currentFranja === "09:00 - 15:00 (MAÑANA)" ? "selected" : ""}>09:00 - 15:00 (Mañana)</option>
+                                        <option value="15:00 - 20:00 (TARDE)" ${currentFranja === "15:00 - 20:00 (TARDE)" ? "selected" : ""}>15:00 - 20:00 (Tarde)</option>
                                     </select>
                                 </div>
                             </div>
@@ -1162,11 +1817,22 @@
                 const hasAlmacen = Boolean(rec.almacen && rec.almacen.trim());
                 const hasFechaEntrega = Boolean(rec.fechaEntrega && rec.fechaEntrega.trim());
                 const hasFranjaEntrega = Boolean(rec.franjaEntrega && rec.franjaEntrega.trim());
-                const hasLogistics = hasPelikan || hasAlmacen || hasFechaEntrega || hasFranjaEntrega;
+                const hasServicio = Boolean(rec.tipoServicio && rec.tipoServicio.trim());
+                const hasMarca = Boolean(rec.marca && rec.marca.trim());
+                const hasLogistics = hasPelikan || hasAlmacen || hasFechaEntrega || hasFranjaEntrega || hasServicio || hasMarca;
+                const isUnclosedProcess = !isInvoiced || !(rec.factura && rec.factura.trim());
 
                 return `
-                    <div class="p-2.5 rounded-xl bg-slate-950/90 border ${isInvoiced ? "border-emerald-500/35" : "border-slate-800"} flex items-center justify-between gap-2">
+                    <div class="p-2.5 rounded-xl bg-slate-950/90 border ${isInvoiced ? "border-emerald-500/35" : "border-red-500/60"} flex items-center justify-between gap-2">
                         <div class="min-w-0 flex-1">
+                            ${isUnclosedProcess ? `
+                                <div class="danger-alert-blink mb-1.5 px-2.5 py-1.5 rounded-lg border text-white flex items-center gap-1.5">
+                                    <span class="text-xs leading-none shrink-0">⚠️</span>
+                                    <span class="text-[10px] font-black uppercase tracking-wide leading-tight">
+                                        PROCESO NO CERRADO: ingrese nº de factura
+                                    </span>
+                                </div>
+                            ` : ""}
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${isInvoiced ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/20 text-red-300"}">
                                     ${isInvoiced ? "Factura" : "Posventa"}
@@ -1180,8 +1846,10 @@
                             ${hasLogistics ? `
                                 <div class="flex items-center gap-1.5 flex-wrap mt-1">
                                     ${hasPelikan ? `<span class="text-[11px] font-mono font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 rounded">PELIKAN: ${escapeHtml(rec.pelikan)}</span>` : ""}
+                                    ${hasServicio ? formatServiceTypeBadgeHtml(rec.tipoServicio) : ""}
+                                    ${hasMarca ? formatBrandBadgeHtml(rec.marca) : ""}
                                     ${hasAlmacen ? `<span class="text-[11px] font-bold text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 rounded">ALM: ${escapeHtml(rec.almacen)}</span>` : ""}
-                                    ${(hasFechaEntrega || hasFranjaEntrega) ? `<span class="text-[11px] font-bold text-amber-200 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">ENTREGA: ${escapeHtml([formatDeliveryDateDisplay(rec.fechaEntrega), rec.franjaEntrega].filter(Boolean).join(" • "))}</span>` : ""}
+                                    ${(hasFechaEntrega || hasFranjaEntrega) ? `<span class="text-[11px] font-bold text-amber-200 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">ENTREGA: ${escapeHtml([formatDeliveryDateDisplay(rec.fechaEntrega), normalizeFranjaLabel(rec.franjaEntrega)].filter(Boolean).join(" • "))}</span>` : ""}
                                 </div>
                             ` : ""}
                             <p class="text-[11px] text-slate-400 font-mono mt-1 truncate">
@@ -1192,6 +1860,17 @@
                             </p>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onclick="triggerPelikanCapture('${escapeHtml(rec.id)}')"
+                                title="Capturar hoja PELIKAN con cámara o foto"
+                                class="w-8 h-8 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/35 flex items-center justify-center transition-colors"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                </svg>
+                            </button>
                             <button
                                 type="button"
                                 onclick="startEditSaleRecord('${escapeHtml(rec.id)}')"
@@ -1268,9 +1947,14 @@
                     lines.push(`     Posventa origen: ${rec.posventa} (${rec.createdAt}) -> Cobrada: ${rec.invoicedAt}`);
                     const logParts = [];
                     if (rec.pelikan && rec.pelikan.trim()) logParts.push(`PELIKAN: ${rec.pelikan.trim()}`);
+                    if (rec.tipoServicio && rec.tipoServicio.trim()) logParts.push(`SERVICIO: ${rec.tipoServicio.trim()}`);
+                    if (rec.marca && rec.marca.trim()) {
+                        const brandKind = isOwnBrand(rec.marca) ? "PROPIA" : "NO PROPIA";
+                        logParts.push(`MARCA: ${rec.marca.trim()} (${brandKind})`);
+                    }
                     if (rec.almacen && rec.almacen.trim()) logParts.push(`ALMACÉN: ${rec.almacen.trim()}`);
                     if (rec.fechaEntrega && rec.fechaEntrega.trim()) logParts.push(`FECHA ENTREGA: ${formatDeliveryDateDisplay(rec.fechaEntrega.trim())}`);
-                    if (rec.franjaEntrega && rec.franjaEntrega.trim()) logParts.push(`FRANJA: ${rec.franjaEntrega.trim()}`);
+                    if (rec.franjaEntrega && rec.franjaEntrega.trim()) logParts.push(`FRANJA: ${normalizeFranjaLabel(rec.franjaEntrega.trim())}`);
                     if (logParts.length > 0) {
                         lines.push(`     Logística: ${logParts.join(" | ")}`);
                     }
@@ -1345,6 +2029,8 @@
                             let almacenVal = "";
                             let fechaEntregaVal = "";
                             let franjaEntregaVal = "";
+                            let tipoServicioVal = "";
+                            let marcaVal = "";
 
                             const nextLine = (lines[i + 1] || "").trim();
                             const originMatch = nextLine.match(/^Posventa origen:\s*(\S+)\s*\(([^)]+)\)\s*->\s*Cobrada:\s*(.+)$/i);
@@ -1362,12 +2048,16 @@
                                 logSegments.forEach(seg => {
                                     const pMatch = seg.trim().match(/^PELIKAN:\s*(.+)$/i);
                                     if (pMatch) pelikanVal = pMatch[1].trim();
+                                    const sMatch = seg.trim().match(/^SERVICIO:\s*(.+)$/i);
+                                    if (sMatch) tipoServicioVal = sMatch[1].trim().toUpperCase();
+                                    const mMatch = seg.trim().match(/^MARCA:\s*([^(]+)(?:\([^)]+\))?$/i);
+                                    if (mMatch) marcaVal = mMatch[1].trim().toUpperCase();
                                     const aMatch = seg.trim().match(/^ALMAC[EÉ]N:\s*(.+)$/i);
                                     if (aMatch) almacenVal = aMatch[1].trim();
                                     const fMatch = seg.trim().match(/^FECHA ENTREGA:\s*(.+)$/i);
                                     if (fMatch) fechaEntregaVal = parseDeliveryDateToISO(fMatch[1].trim());
                                     const frMatch = seg.trim().match(/^FRANJA:\s*(.+)$/i);
-                                    if (frMatch) franjaEntregaVal = frMatch[1].trim().toUpperCase();
+                                    if (frMatch) franjaEntregaVal = normalizeFranjaLabel(frMatch[1].trim());
                                 });
                                 i++;
                             }
@@ -1383,6 +2073,8 @@
                                 almacen: almacenVal,
                                 fechaEntrega: fechaEntregaVal,
                                 franjaEntrega: franjaEntregaVal,
+                                tipoServicio: tipoServicioVal,
+                                marca: marcaVal,
                                 status: "factura",
                                 createdAt: createdAt || "--:--:--",
                                 invoicedAt: invoicedAt || "--:--:--",
@@ -1404,6 +2096,8 @@
                                 almacen: "",
                                 fechaEntrega: "",
                                 franjaEntrega: "",
+                                tipoServicio: "",
+                                marca: "",
                                 status: "posventa",
                                 createdAt: posMatch[2].trim(),
                                 invoicedAt: "",
@@ -1626,6 +2320,7 @@
             renderQueryHistory();
             renderSalesRecords();
             startScanner();
+            setTimeout(() => { getWarmPelikanWorker().catch(() => {}); }, 1200);
         });
     </script>
 </body>
