@@ -1598,13 +1598,17 @@
             if (!item) return;
 
             activePelikanPreventaId = item.id;
+            const returnBase = new URL(window.location.href.split("?")[0]);
+            returnBase.searchParams.set("preventa", item.preventaCode);
+            returnBase.searchParams.set("preventaId", item.id);
+
             const url = new URL(PELIKAN_APP_URL);
             url.searchParams.set("preventa", item.preventaCode);
             url.searchParams.set("preventaId", item.id);
             if (item.invoiceNumber) {
                 url.searchParams.set("factura", item.invoiceNumber);
             }
-            url.searchParams.set("returnUrl", window.location.href.split("?")[0]);
+            url.searchParams.set("returnUrl", returnBase.toString());
 
             const popup = window.open(url.toString(), "_blank", "noopener");
             if (!popup) {
@@ -1614,11 +1618,18 @@
             }
         }
 
-        function applyReturnedPelikanPayload(payload) {
+        function formatFechaFromIsoToEs(isoDate) {
+            const raw = String(isoDate || "").trim();
+            const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+            return raw;
+        }
+
+        function applyReturnedPelikanPayload(payload, urlHint = {}) {
             if (!payload || typeof payload !== "object") return false;
             const list = loadPreventas();
-            const targetId = payload.preventaId || activePelikanPreventaId;
-            const targetCode = String(payload.preventa || payload.preventaCode || "").trim().toUpperCase();
+            const targetId = payload.preventaId || urlHint.preventaId || activePelikanPreventaId;
+            const targetCode = String(payload.preventa || payload.preventaCode || urlHint.preventa || "").trim().toUpperCase();
 
             let idx = list.findIndex(x =>
                 (targetId && x.id === targetId) ||
@@ -1630,11 +1641,49 @@
             if (idx === -1) return false;
 
             const existing = list[idx];
-            const invNum = String(payload.invoiceNumber || payload.factura || payload.numeroFactura || existing.invoiceNumber || "").trim().toUpperCase();
-            const pelikanId = String(payload.pelikanId || payload.idEnvio || payload.identificadorEnvio || existing.pelikanId || "").trim().toUpperCase();
+            const cab = payload.cabecera && typeof payload.cabecera === "object" ? payload.cabecera : {};
+            const cons = payload.consumidor && typeof payload.consumidor === "object" ? payload.consumidor : {};
+            const ubic = payload.ubicacion && typeof payload.ubicacion === "object" ? payload.ubicacion : {};
+            const srvs = payload.servicios && typeof payload.servicios === "object" ? payload.servicios : {};
+
+            const invNum = String(
+                cab.numeroFactura || payload.invoiceNumber || payload.factura || payload.numeroFactura || existing.invoiceNumber || ""
+            ).trim().toUpperCase();
+
+            const pelikanId = String(
+                payload.identificadorEnvio || payload.pelikanId || payload.idEnvio || existing.pelikanId || ""
+            ).trim().toUpperCase();
 
             const normalizedServices = [];
-            if (Array.isArray(payload.pelikanServices) && payload.pelikanServices.length > 0) {
+            if (Array.isArray(srvs.entregas)) {
+                srvs.entregas.forEach(ent => {
+                    if (!ent) return;
+                    const cod = String(ent.tiendaCodigo || "").trim();
+                    const nom = String(ent.tiendaNombre || "").trim();
+                    const sku = String(ent.sku || "").trim();
+                    const prod = String(ent.producto || "").trim();
+                    const storeLabel = cod ? `(${cod}) ${nom}`.trim() : nom;
+                    const detailParts = [storeLabel, sku, prod].filter(Boolean);
+                    if (detailParts.length > 0) {
+                        normalizedServices.push({ type: "ENTREGA", detail: detailParts.join(" / ") });
+                    }
+                });
+            }
+
+            const recogidaVal = String(srvs.recogida || payload.recogida || payload.raee || "").trim();
+            if (recogidaVal) {
+                normalizedServices.push({
+                    type: "RECOGIDA",
+                    detail: /RAEE/i.test(recogidaVal) ? "RAEE" : recogidaVal
+                });
+            }
+
+            const renoveVal = String(srvs.planRenove || payload.planRenove || payload.renove || "").trim();
+            if (renoveVal) {
+                normalizedServices.push({ type: "PLAN RENOVE", detail: renoveVal });
+            }
+
+            if (normalizedServices.length === 0 && Array.isArray(payload.pelikanServices)) {
                 payload.pelikanServices.forEach(s => {
                     if (!s) return;
                     const t = String(s.type || s.tipo || "ENTREGA").trim().toUpperCase();
@@ -1642,13 +1691,6 @@
                     if (t === "RECOGIDA" && /RAEE/i.test(d)) d = "RAEE";
                     if (d) normalizedServices.push({ type: t, detail: d });
                 });
-            } else {
-                const entregaVal = String(payload.entrega || payload.delivery || "").trim();
-                const recogidaVal = String(payload.recogida || payload.raee || "").trim();
-                const renoveVal = String(payload.planRenove || payload.renove || "").trim();
-                if (entregaVal) normalizedServices.push({ type: "ENTREGA", detail: entregaVal });
-                if (recogidaVal) normalizedServices.push({ type: "RECOGIDA", detail: /RAEE/i.test(recogidaVal) ? "RAEE" : recogidaVal });
-                if (renoveVal) normalizedServices.push({ type: "PLAN RENOVE", detail: renoveVal });
             }
 
             const services = normalizedServices.length > 0 ? normalizedServices : existing.pelikanServices;
@@ -1665,10 +1707,26 @@
                     })
                 : [];
 
-            const rawSlot = String(payload.pelikanTimeSlot || payload.franja || payload.hora || existing.pelikanTimeSlot || "09:00 - 15:00 (MAÑANA)").trim().toUpperCase();
-            const normalizedSlot = rawSlot.includes("TARDE") || rawSlot.includes("15:00") && rawSlot.includes("20:00")
+            const rawSlot = String(
+                cab.franjaHoraria || payload.pelikanTimeSlot || payload.franja || payload.hora || existing.pelikanTimeSlot || "09:00 - 15:00 (MAÑANA)"
+            ).trim().toUpperCase();
+            const normalizedSlot = rawSlot.includes("TARDE") || (rawSlot.includes("15:00") && rawSlot.includes("20:00"))
                 ? "15:00 - 20:00 (TARDE)"
                 : "09:00 - 15:00 (MAÑANA)";
+
+            const rawDate = formatFechaFromIsoToEs(cab.fechaPrevista || payload.pelikanDate || payload.fecha || existing.pelikanDate || "");
+            const rawServiceType = String(cab.tipoServicio || payload.pelikanServiceType || payload.tipoServicio || existing.pelikanServiceType || "STANDARD").trim().toUpperCase();
+
+            const customerName = String(cons.nombre || payload.pelikanCustomerName || payload.nombre || existing.pelikanCustomerName || "").trim().toUpperCase();
+            const customerDni = String(cons.dniNie || payload.pelikanCustomerDni || payload.dni || existing.pelikanCustomerDni || "").trim().toUpperCase();
+            const customerPhone = String(cons.telefonos || payload.pelikanCustomerPhone || payload.telefono || existing.pelikanCustomerPhone || "").trim();
+            const customerNotes = String(cons.notas || "").trim();
+
+            const addrMain = String(ubic.direccion || payload.pelikanCustomerAddress || payload.direccion || existing.pelikanCustomerAddress || "").trim().toUpperCase();
+            const addrNotes = String(ubic.notas || "").trim();
+            const fullAddress = [addrMain, addrNotes ? `(Nota: ${addrNotes.toUpperCase()})` : "", customerNotes ? `(Cliente: ${customerNotes.toUpperCase()})` : ""]
+                .filter(Boolean)
+                .join(" ");
 
             list[idx] = {
                 ...existing,
@@ -1676,12 +1734,12 @@
                 mode: "PELIKAN",
                 invoiceNumber: invNum,
                 pelikanId,
-                pelikanCustomerName: String(payload.pelikanCustomerName || payload.nombre || payload.consumidor || existing.pelikanCustomerName || "").trim().toUpperCase(),
-                pelikanCustomerDni: String(payload.pelikanCustomerDni || payload.dni || payload.nie || existing.pelikanCustomerDni || "").trim().toUpperCase(),
-                pelikanCustomerPhone: String(payload.pelikanCustomerPhone || payload.telefono || payload.tel || existing.pelikanCustomerPhone || "").trim(),
-                pelikanCustomerAddress: String(payload.pelikanCustomerAddress || payload.direccion || payload.ubicacion || existing.pelikanCustomerAddress || "").trim().toUpperCase(),
-                pelikanServiceType: String(payload.pelikanServiceType || payload.tipoServicio || existing.pelikanServiceType || "STANDARD").trim().toUpperCase() === "EXPRESS" ? "EXPRESS" : "STANDARD",
-                pelikanDate: String(payload.pelikanDate || payload.fecha || existing.pelikanDate || "").trim(),
+                pelikanCustomerName: customerName,
+                pelikanCustomerDni: customerDni,
+                pelikanCustomerPhone: customerPhone,
+                pelikanCustomerAddress: fullAddress,
+                pelikanServiceType: rawServiceType === "EXPRESS" ? "EXPRESS" : "STANDARD",
+                pelikanDate: rawDate,
                 pelikanTimeSlot: normalizedSlot,
                 pelikanServices: services,
                 structuredItems: deliveryItems.length > 0 ? deliveryItems : existing.structuredItems,
@@ -1695,13 +1753,17 @@
             renderPreventasModalList();
             refreshHomeControlSummary();
             playBeep();
-            showToast(`Datos de PELIKAN cargados y listos para editar en ${list[idx].preventaCode}`, "success");
+            showToast(`Datos de PELIKAN cargados en ${list[idx].preventaCode}`, "success");
             return true;
         }
 
         function checkPelikanReturnParams() {
             try {
                 const params = new URLSearchParams(window.location.search);
+                const urlHint = {
+                    preventa: params.get("preventa") || "",
+                    preventaId: params.get("preventaId") || ""
+                };
                 const rawData = params.get("pelikanData");
                 if (rawData) {
                     let decoded = null;
@@ -1710,18 +1772,18 @@
                     } catch (_) {
                         decoded = JSON.parse(rawData);
                     }
-                    if (applyReturnedPelikanPayload(decoded)) {
+                    if (applyReturnedPelikanPayload(decoded, urlHint)) {
                         window.history.replaceState({}, document.title, window.location.pathname);
                     }
                     return;
                 }
 
                 // Soporte adicional si PELIKAN devuelve parámetros planos en la URL
-                const flatKeys = ["invoiceNumber", "factura", "numeroFactura", "pelikanId", "idEnvio", "nombre", "dni", "telefono", "direccion", "entrega", "recogida", "planRenove"];
+                const flatKeys = ["invoiceNumber", "factura", "numeroFactura", "pelikanId", "idEnvio", "identificadorEnvio", "nombre", "dni", "telefono", "direccion", "entrega", "recogida", "planRenove"];
                 if (flatKeys.some(k => params.has(k))) {
                     const flatPayload = {};
                     params.forEach((v, k) => { flatPayload[k] = v; });
-                    if (applyReturnedPelikanPayload(flatPayload)) {
+                    if (applyReturnedPelikanPayload(flatPayload, urlHint)) {
                         window.history.replaceState({}, document.title, window.location.pathname);
                     }
                 }
@@ -1730,9 +1792,9 @@
 
         window.addEventListener("message", (event) => {
             if (!event || !event.data) return;
-            if ((event.data.type === "PELIKAN_OCR_RESULT" || event.data.type === "PELIKAN_DATA") && event.data.payload) {
+            if ((event.data.type === "PELIKAN_DATA_READY" || event.data.type === "PELIKAN_OCR_RESULT" || event.data.type === "PELIKAN_DATA") && event.data.payload) {
                 applyReturnedPelikanPayload(event.data.payload);
-            } else if (event.data.pelikanId || event.data.invoiceNumber || event.data.factura) {
+            } else if (event.data.source === "PELIKAN_WORTEN_CANARIAS" || event.data.identificadorEnvio || event.data.pelikanId || event.data.cabecera) {
                 applyReturnedPelikanPayload(event.data);
             }
         });
