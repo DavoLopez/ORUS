@@ -271,6 +271,29 @@
             </div>
         </section>
 
+        <!-- Historial Cronológico de Consultas SKU / EAN -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        Historial de Consultas
+                    </h2>
+                    <p id="history-date-label" class="text-[11px] text-slate-400 mt-0.5">Hoy</p>
+                </div>
+                <button
+                    type="button"
+                    onclick="clearQueryHistory()"
+                    class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 transition-colors"
+                >
+                    Limpiar
+                </button>
+            </div>
+            <div id="query-history-list" class="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                <p class="text-xs text-slate-500 text-center py-3">Aún no hay EAN o SKU consultados.</p>
+            </div>
+        </section>
+
         <!-- PREVENTAS (600xx) & CONTROL DE FACTURAS (DIRECTA / PELIKAN + GAE 61 / PAE 51) -->
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
@@ -383,29 +406,6 @@
             </div>
         </section>
 
-        <!-- Historial Cronológico de Consultas SKU / EAN -->
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-                        Historial de Consultas
-                    </h2>
-                    <p id="history-date-label" class="text-[11px] text-slate-400 mt-0.5">Hoy</p>
-                </div>
-                <button
-                    type="button"
-                    onclick="clearQueryHistory()"
-                    class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 transition-colors"
-                >
-                    Limpiar
-                </button>
-            </div>
-            <div id="query-history-list" class="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                <p class="text-xs text-slate-500 text-center py-3">Aún no hay EAN o SKU consultados.</p>
-            </div>
-        </section>
-
     </main>
 
     <!-- Notificación Toast Flotante -->
@@ -427,7 +427,9 @@
         let voiceLang = "es-ES";
 
         const PELIKAN_APP_URL = "https://davolopez.github.io/PELIKAN/";
+        const WDS_APP_URL = "";
         let activePelikanPreventaId = null;
+        let activeWdsPreventaId = null;
         let expandedPreventaEditorId = null;
 
         const GAE_KEYWORDS = [
@@ -531,6 +533,22 @@
                 }
                 return { ean: "", article: chunk.trim(), price: "" };
             }).filter(x => x.ean || x.article);
+        }
+
+        function computeItemsSubtotal(structuredItems, fallbackTotal = null) {
+            if (Array.isArray(structuredItems) && structuredItems.length > 0) {
+                let sum = 0;
+                let anyPrice = false;
+                structuredItems.forEach(it => {
+                    const amt = parseEuroAmount(it && it.price);
+                    if (typeof amt === "number") {
+                        sum += amt;
+                        anyPrice = true;
+                    }
+                });
+                if (anyPrice) return Math.round(sum * 100) / 100;
+            }
+            return typeof fallbackTotal === "number" ? fallbackTotal : null;
         }
 
         function copyTextToClipboard(text) {
@@ -1032,6 +1050,13 @@
                 pelikanDate: "",
                 pelikanTimeSlot: "09:00 - 15:00 (MAÑANA)",
                 pelikanServices: [{ type: "ENTREGA", detail: "" }],
+                wdsFecha: "",
+                wdsHora: "",
+                wdsArticulos: [],
+                wdsProtecciones: [],
+                wdsSubtotalArticulos: null,
+                wdsSubtotalProteccion: null,
+                wdsTotalCalculado: null,
                 createdAt: getFormattedTimeES(),
                 updatedAt: getFormattedTimeES()
             };
@@ -1072,11 +1097,18 @@
                     ? item.pelikanServices.filter(s => s && s.detail)
                     : [];
 
+                const wdsArticulos = Array.isArray(item.wdsArticulos) ? item.wdsArticulos : [];
+                const wdsProtecciones = Array.isArray(item.wdsProtecciones) ? item.wdsProtecciones : [];
+                const hasWdsDetails = Boolean(
+                    item.wdsFecha || item.wdsHora || wdsArticulos.length > 0 || wdsProtecciones.length > 0
+                );
+
                 const hasSummaryData = Boolean(
                     itemsSummary ||
                     (item.gar1 > 0 || item.gar3 > 0) ||
                     (item.mode === "VENTA_DIRECTA" && item.storePickupEnabled) ||
-                    item.mode === "PELIKAN"
+                    item.mode === "PELIKAN" ||
+                    hasWdsDetails
                 );
 
                 return `
@@ -1098,6 +1130,7 @@
                                     <span class="font-mono text-sm font-black text-white">
                                         ${escapeHtml(isInvoice && item.invoiceNumber ? item.invoiceNumber : item.preventaCode)}
                                     </span>
+                                    ${isInvoice && item.invoiceNumber && item.preventaCode && item.invoiceNumber !== item.preventaCode ? `<span class="text-[10px] font-mono text-slate-400">(${escapeHtml(item.preventaCode)})</span>` : ""}
                                     ${typeof item.totalAmount === "number" ? `<span class="text-xs font-mono font-bold text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded">${escapeHtml(formatEuro(item.totalAmount))}</span>` : ""}
                                     ${modeBadge}
                                     ${catBadge}
@@ -1124,6 +1157,17 @@
                                     <span>PELIKAN</span>
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                                    </svg>
+                                </button>
+                                <button
+                                    type="button"
+                                    onclick="invokeWdsApp('${escapeHtml(item.id)}')"
+                                    title="Abrir lector WDS para esta preventa / factura"
+                                    class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 active:scale-95 border border-amber-400/60 text-slate-950 font-extrabold text-[11px] shadow-md shadow-amber-600/20 transition-all flex items-center gap-1"
+                                >
+                                    <span>WDS</span>
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                                     </svg>
                                 </button>
                                 <button
@@ -1203,6 +1247,40 @@
                                         </div>
                                     ` : ""}
                                 ` : ""}
+                                ${hasWdsDetails ? `
+                                    <div class="p-2 rounded-lg bg-amber-950/25 border border-amber-500/30 flex flex-col gap-1 text-[11px]">
+                                        <div class="flex flex-wrap items-center justify-between gap-1 text-amber-300 font-bold">
+                                            <span>FACTURA WDS</span>
+                                            <span>${escapeHtml([item.wdsFecha, item.wdsHora].filter(Boolean).join(" • ") || "Sin fecha/hora")}</span>
+                                        </div>
+                                        ${wdsArticulos.length > 0 ? `
+                                            <div class="flex flex-col gap-0.5 text-slate-200">
+                                                ${wdsArticulos.map(a => `
+                                                    <div class="flex items-center justify-between gap-2">
+                                                        <span class="truncate">${a.ean ? `<span class="font-mono text-emerald-300">${escapeHtml(a.ean)}</span> • ` : ""}${escapeHtml(a.articulo || a.article || "")}</span>
+                                                        <span class="font-mono font-bold text-white shrink-0">${escapeHtml(a.valor || a.price || "")}</span>
+                                                    </div>
+                                                `).join("")}
+                                            </div>
+                                        ` : ""}
+                                        ${wdsProtecciones.length > 0 ? `
+                                            <div class="flex flex-col gap-0.5 pt-1 border-t border-amber-500/20 text-teal-200">
+                                                ${wdsProtecciones.map(p => `
+                                                    <div class="flex items-center justify-between gap-2">
+                                                        <span class="truncate">${p.ean ? `<span class="font-mono text-teal-300">${escapeHtml(p.ean)}</span> • ` : ""}${escapeHtml(p.nombre || p.article || "")}</span>
+                                                        <span class="font-mono font-bold text-teal-300 shrink-0">${escapeHtml(p.valor || p.price || "")}</span>
+                                                    </div>
+                                                `).join("")}
+                                            </div>
+                                        ` : ""}
+                                        ${typeof item.totalAmount === "number" ? `
+                                            <div class="flex items-center justify-between pt-1 border-t border-amber-500/20 font-mono font-extrabold text-amber-300">
+                                                <span>TOTAL FACTURA</span>
+                                                <span>${escapeHtml(formatEuro(item.totalAmount))}</span>
+                                            </div>
+                                        ` : ""}
+                                    </div>
+                                ` : ""}
                                 ${itemsSummary ? `
                                     <p class="leading-snug break-words text-[11px]">
                                         <span class="text-slate-400 font-semibold">Ítems:</span>
@@ -1260,7 +1338,7 @@
                     </div>
 
                     <!-- Factura, Importe y Familia -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                         <div>
                             <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nº Factura</label>
                             <input
@@ -1272,7 +1350,17 @@
                             >
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Importe (€)</label>
+                            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Fecha / Hora</label>
+                            <input
+                                type="text"
+                                id="edit-wds-dt-${escapeHtml(item.id)}"
+                                value="${escapeHtml([item.wdsFecha, item.wdsHora].filter(Boolean).join(" "))}"
+                                placeholder="DD/MM/YYYY HH:MM"
+                                class="w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono text-xs focus:outline-none focus:border-amber-500"
+                            >
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Total Factura (€)</label>
                             <input
                                 type="text"
                                 inputmode="decimal"
@@ -1547,6 +1635,7 @@
 
             const item = list[idx];
             const invEl = document.getElementById(`edit-inv-${id}`);
+            const wdsDtEl = document.getElementById(`edit-wds-dt-${id}`);
             const amtEl = document.getElementById(`edit-amt-${id}`);
             const catEl = document.getElementById(`edit-cat-${id}`);
             const gar1El = document.getElementById(`edit-gar1-${id}`);
@@ -1554,22 +1643,32 @@
             const itemsEl = document.getElementById(`edit-items-${id}`);
 
             const invoiceNumber = invEl ? invEl.value.trim().toUpperCase() : item.invoiceNumber;
-            const totalAmount = amtEl ? parseEuroAmount(amtEl.value) : item.totalAmount;
-            const category = catEl ? catEl.value : item.category;
+            const rawDt = wdsDtEl ? wdsDtEl.value.trim() : "";
+            const dtParts = rawDt ? rawDt.split(/\s+/) : [];
+            const wdsFecha = dtParts[0] || item.wdsFecha || "";
+            const wdsHora = dtParts.slice(1).join(" ") || item.wdsHora || "";
             const gar1 = gar1El ? (parseInt(gar1El.value, 10) || 0) : (item.gar1 || 0);
             const gar3 = gar3El ? (parseInt(gar3El.value, 10) || 0) : (item.gar3 || 0);
             const rawItemsText = itemsEl ? itemsEl.value.trim() : getCombinedItemsSummary(item);
+            const parsedItems = parseItemsFromRawText(rawItemsText);
+            const manualAmt = amtEl ? parseEuroAmount(amtEl.value) : null;
+            const totalAmount = typeof manualAmt === "number"
+                ? manualAmt
+                : computeItemsSubtotal(parsedItems, item.totalAmount);
+            const category = catEl ? catEl.value : item.category;
 
             const updated = {
                 ...item,
                 status: invoiceNumber ? "factura" : "preventa",
                 invoiceNumber,
+                wdsFecha,
+                wdsHora,
                 totalAmount,
                 category,
                 gar1,
                 gar3,
                 itemsText: rawItemsText,
-                structuredItems: parseItemsFromRawText(rawItemsText),
+                structuredItems: parsedItems,
                 updatedAt: getFormattedTimeES()
             };
 
@@ -1682,6 +1781,237 @@
                     window.location.href = finalHref;
                 }
             }
+        }
+
+        function invokeWdsApp(id) {
+            const list = loadPreventas();
+            const idx = list.findIndex(x => x.id === id);
+            if (idx === -1) return;
+
+            activeWdsPreventaId = id;
+            list[idx].updatedAt = getFormattedTimeES();
+            savePreventas(list);
+            renderPreventasModalList();
+            refreshHomeControlSummary();
+
+            if (!WDS_APP_URL) {
+                expandedPreventaEditorId = id;
+                renderPreventasModalList();
+                showToast(`WDS listo para ${list[idx].preventaCode}: edita o pega los datos de factura`, "info");
+                return;
+            }
+
+            let returnBase = "";
+            try {
+                if (window.location.href && /^https?:\/\//i.test(window.location.href)) {
+                    returnBase = window.location.href.split("?")[0];
+                }
+            } catch (_) {}
+
+            const targetUrl = new URL(WDS_APP_URL);
+            targetUrl.searchParams.set("preventa", list[idx].preventaCode);
+            targetUrl.searchParams.set("preventaId", list[idx].id);
+            targetUrl.searchParams.set("user", getActiveUserName());
+            if (returnBase) {
+                const returnUrlWithContext = `${returnBase}?preventa=${encodeURIComponent(list[idx].preventaCode)}&preventaId=${encodeURIComponent(list[idx].id)}`;
+                targetUrl.searchParams.set("returnUrl", returnUrlWithContext);
+            }
+
+            const finalHref = targetUrl.toString();
+            showToast(`Abriendo WDS para ${list[idx].preventaCode}...`, "info");
+
+            let opened = null;
+            try {
+                opened = window.open(finalHref, "_blank");
+            } catch (_) {
+                opened = null;
+            }
+
+            if (!opened) {
+                try {
+                    const anchor = document.createElement("a");
+                    anchor.href = finalHref;
+                    anchor.target = "_blank";
+                    anchor.rel = "noopener noreferrer";
+                    anchor.style.display = "none";
+                    document.body.appendChild(anchor);
+                    anchor.click();
+                    document.body.removeChild(anchor);
+                } catch (_) {
+                    window.location.href = finalHref;
+                }
+            }
+        }
+
+        function applyReturnedWdsPayload(payload, urlHint = {}) {
+            if (!payload || typeof payload !== "object") return false;
+            const list = loadPreventas();
+
+            // Soporte tanto para el formato directo de WDS ({ source: "WDS", data: {...} }) como plano
+            const wdsBody = payload.data && typeof payload.data === "object" ? payload.data : payload;
+            const cab = payload.cabecera && typeof payload.cabecera === "object" ? payload.cabecera : {};
+            const targetId = payload.preventaId || wdsBody.preventaId || urlHint.preventaId || activeWdsPreventaId || activePelikanPreventaId;
+            const targetPrevCode = String(payload.preventa || payload.preventaCode || wdsBody.preventa || urlHint.preventa || "").trim().toUpperCase();
+
+            let idx = -1;
+            if (targetId) idx = list.findIndex(x => x.id === targetId);
+            if (idx === -1 && targetPrevCode) {
+                idx = list.findIndex(x => String(x.preventaCode || "").toUpperCase() === targetPrevCode);
+            }
+            if (idx === -1) {
+                idx = list.findIndex(x => !String(x.invoiceNumber || "").trim());
+            }
+            if (idx === -1 && list.length > 0) {
+                idx = 0;
+            }
+
+            if (idx === -1) {
+                const autoCode = targetPrevCode || String(cab.numeroFactura || wdsBody.numeroFactura || "600WDS").trim().toUpperCase();
+                list.unshift({
+                    id: targetId || ("prev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+                    preventaCode: autoCode,
+                    status: "preventa",
+                    mode: "VENTA_DIRECTA",
+                    invoiceNumber: "",
+                    totalAmount: null,
+                    gar1: 0,
+                    gar3: 0,
+                    structuredItems: [],
+                    itemsText: "",
+                    category: "GAE",
+                    storePickupEnabled: false,
+                    storePickupDate: "",
+                    pelikanId: "",
+                    pelikanStore: "",
+                    pelikanCustomerName: "",
+                    pelikanCustomerDni: "",
+                    pelikanCustomerPhone: "",
+                    pelikanCustomerNotes: "",
+                    pelikanCustomerAddress: "",
+                    pelikanLocationNotes: "",
+                    pelikanServiceType: "STANDARD",
+                    pelikanDate: "",
+                    pelikanTimeSlot: "09:00 - 15:00 (MAÑANA)",
+                    pelikanServices: [{ type: "ENTREGA", detail: "" }],
+                    wdsFecha: "",
+                    wdsHora: "",
+                    wdsArticulos: [],
+                    wdsProtecciones: [],
+                    wdsSubtotalArticulos: null,
+                    wdsSubtotalProteccion: null,
+                    wdsTotalCalculado: null,
+                    createdAt: getFormattedTimeES(),
+                    updatedAt: getFormattedTimeES()
+                });
+                idx = 0;
+            }
+
+            const item = list[idx];
+            const inv = String(cab.numeroFactura || wdsBody.numeroFactura || wdsBody.invoiceNumber || item.invoiceNumber || "").trim().toUpperCase();
+            const wdsFecha = String(cab.fecha || wdsBody.fechaFactura || wdsBody.fecha || item.wdsFecha || "").trim();
+            const wdsHora = String(cab.hora || wdsBody.horaFactura || wdsBody.hora || item.wdsHora || "").trim();
+
+            const rawArticulos = Array.isArray(wdsBody.productos)
+                ? wdsBody.productos
+                : (Array.isArray(wdsBody.articulos) ? wdsBody.articulos : []);
+            const rawProtecciones = Array.isArray(wdsBody.serviciosProteccion) ? wdsBody.serviciosProteccion : [];
+
+            let gar1Count = wdsBody.garantias && typeof wdsBody.garantias.gar1 === "number" ? wdsBody.garantias.gar1 : 0;
+            let gar3Count = wdsBody.garantias && typeof wdsBody.garantias.gar3 === "number" ? wdsBody.garantias.gar3 : 0;
+
+            const normalizedArticulos = rawArticulos.map(a => {
+                const ean = String((a && a.ean) || "").trim();
+                const articulo = String((a && (a.nombre || a.articulo || a.article)) || "").trim().toUpperCase();
+                const rawPrice = a && (a.precio !== undefined ? a.precio : (a.valor !== undefined ? a.valor : a.price));
+                const numVal = parseEuroAmount(rawPrice);
+                const valor = typeof numVal === "number"
+                    ? formatEuro(numVal)
+                    : String(rawPrice || "").trim();
+                const categoria = (a && a.categoria) || classifyItemText(articulo);
+                return { ean, articulo, valor, categoria };
+            }).filter(a => a.ean || a.articulo || a.valor);
+
+            const normalizedProtecciones = rawProtecciones.map(p => {
+                const ean = String((p && p.ean) || "").trim();
+                const nombre = String((p && (p.tipo || p.nombre || p.articulo || p.article)) || "").trim().toUpperCase();
+                const rawPrice = p && (p.precio !== undefined ? p.precio : (p.valor !== undefined ? p.valor : p.price));
+                const numVal = parseEuroAmount(rawPrice);
+                const valor = typeof numVal === "number"
+                    ? formatEuro(numVal)
+                    : String(rawPrice || "").trim();
+                const tipoGarantia = String((p && (p.tipoGarantia || p.tipo)) || "").trim();
+                if (!wdsBody.garantias) {
+                    if (/3\s*A[ÑN]OS/i.test(`${nombre} ${tipoGarantia}`)) gar3Count += 1;
+                    else if (/1\s*A[ÑN]O/i.test(`${nombre} ${tipoGarantia}`)) gar1Count += 1;
+                }
+                return { ean, nombre, tipoGarantia, valor };
+            }).filter(p => p.ean || p.nombre || p.valor);
+
+            const structuredItems = [];
+            const itemsTextParts = [];
+            normalizedArticulos.forEach(a => {
+                structuredItems.push({ ean: a.ean, article: a.articulo, price: a.valor });
+                itemsTextParts.push([a.ean, a.articulo, a.valor].filter(Boolean).join(" • "));
+            });
+            normalizedProtecciones.forEach(p => {
+                structuredItems.push({ ean: p.ean, article: p.nombre, price: p.valor });
+                itemsTextParts.push([p.ean, p.nombre, p.valor].filter(Boolean).join(" • "));
+            });
+
+            const subArt = typeof wdsBody.subtotalArticulos === "number"
+                ? wdsBody.subtotalArticulos
+                : computeItemsSubtotal(normalizedArticulos.map(a => ({ price: a.valor })), null);
+            const subProt = typeof wdsBody.subtotalProteccion === "number"
+                ? wdsBody.subtotalProteccion
+                : computeItemsSubtotal(normalizedProtecciones.map(p => ({ price: p.valor })), null);
+
+            let totalFactura = typeof wdsBody.totalFactura === "number"
+                ? wdsBody.totalFactura
+                : parseEuroAmount(wdsBody.totalFactura);
+
+            if (typeof totalFactura !== "number") {
+                const sumArt = typeof subArt === "number" ? subArt : 0;
+                const sumProt = typeof subProt === "number" ? subProt : 0;
+                if (typeof subArt === "number" || typeof subProt === "number") {
+                    totalFactura = Math.round((sumArt + sumProt) * 100) / 100;
+                } else {
+                    totalFactura = item.totalAmount;
+                }
+            }
+
+            const firstArtCat = normalizedArticulos.find(a => a.categoria === "GAE" || a.categoria === "PAE");
+            const category = firstArtCat
+                ? firstArtCat.categoria
+                : (itemsTextParts.length > 0 ? classifyItemText(itemsTextParts.join(" ")) : item.category);
+
+            list[idx] = {
+                ...item,
+                status: inv ? "factura" : item.status,
+                invoiceNumber: inv,
+                wdsFecha,
+                wdsHora,
+                wdsArticulos: normalizedArticulos.length > 0 ? normalizedArticulos : item.wdsArticulos,
+                wdsProtecciones: normalizedProtecciones.length > 0 ? normalizedProtecciones : item.wdsProtecciones,
+                wdsSubtotalArticulos: subArt,
+                wdsSubtotalProteccion: subProt,
+                wdsTotalCalculado: totalFactura,
+                totalAmount: totalFactura,
+                gar1: gar1Count || item.gar1 || 0,
+                gar3: gar3Count || item.gar3 || 0,
+                structuredItems: structuredItems.length > 0 ? structuredItems : item.structuredItems,
+                itemsText: itemsTextParts.length > 0 ? itemsTextParts.join(" | ") : item.itemsText,
+                category,
+                updatedAt: getFormattedTimeES()
+            };
+
+            savePreventas(list);
+            expandedPreventaEditorId = null;
+            setInlineView("list");
+            renderPreventasModalList();
+            refreshHomeControlSummary();
+            playBeep();
+            showToast(`Factura WDS recibida en ${list[idx].preventaCode}`, "success");
+            return true;
         }
 
         function normalizePelikanDateToEs(rawDate) {
@@ -1881,11 +2211,39 @@
                         window.history.replaceState({}, document.title, window.location.pathname);
                     }
                 }
+
+                const rawWds = params.get("wdsData");
+                if (rawWds) {
+                    let decodedWds = null;
+                    try {
+                        decodedWds = JSON.parse(decodeURIComponent(escape(atob(rawWds))));
+                    } catch (_) {
+                        decodedWds = JSON.parse(rawWds);
+                    }
+                    if (applyReturnedWdsPayload(decodedWds, urlHint)) {
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                    }
+                }
             } catch (_) {}
         }
 
         window.addEventListener("message", (event) => {
             if (!event || !event.data) return;
+            if (event.data.type === "WDS_DATA_READY" || event.data.source === "WDS" || event.data.source === "WDS_WORTEN_CANARIAS") {
+                let incomingWds = event.data.payload;
+                if (!incomingWds && typeof event.data.base64 === "string") {
+                    try {
+                        incomingWds = JSON.parse(decodeURIComponent(escape(atob(event.data.base64))));
+                    } catch (_) {}
+                }
+                if (!incomingWds && (event.data.data || event.data.productos || event.data.articulos || event.data.serviciosProteccion || event.data.totalFactura !== undefined)) {
+                    incomingWds = event.data;
+                }
+                if (incomingWds) {
+                    applyReturnedWdsPayload(incomingWds);
+                    return;
+                }
+            }
             if (event.data.type === "PELIKAN_DATA_READY" || event.data.type === "PELIKAN_OCR_RESULT" || event.data.type === "PELIKAN_DATA") {
                 let incoming = event.data.payload;
                 if (!incoming && typeof event.data.base64 === "string") {
