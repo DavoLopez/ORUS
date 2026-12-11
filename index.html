@@ -57,12 +57,18 @@
             position: absolute;
             left: 10%;
             right: 10%;
-            height: 2px;
+            height: 2.5px;
             background: #f59e0b;
-            box-shadow: 0 0 10px 2px rgba(245, 158, 11, 0.75);
-            animation: scanline 2.4s infinite ease-in-out;
+            box-shadow: 0 0 12px 2px rgba(245, 158, 11, 0.85);
+            animation: scanline 2.2s infinite ease-in-out;
+            transition: background-color 0.18s ease, box-shadow 0.18s ease, height 0.18s ease;
             pointer-events: none;
             z-index: 20;
+        }
+        .laser-line.laser-captured {
+            height: 4px;
+            background: #10b981 !important;
+            box-shadow: 0 0 18px 4px rgba(16, 185, 129, 0.95) !important;
         }
     </style>
 </head>
@@ -437,19 +443,1323 @@
         let liveDetectedCode = "";
         let liveDetectedFormat = "";
         let lastFrameTime = 0;
+        let laserResetTimer = null;
         let availableCameras = [];
         let voiceRecognition = null;
         let isListening = false;
         let shouldKeepListening = false;
         let voiceLang = "es-ES";
+        let toastTimer = null;
+
+        const STORAGE_KEYS = {
+            HISTORY: "orus_query_history_v1",
+            PREVENTAS: "orus_preventas_v1"
+        };
+        const PELIKAN_APP_URL = "https://davolopez.github.io/PELIKAN/";
+        const WDS_APP_URL = "https://davolopez.github.io/WDS1/";
+        const CURRENT_USER_NAME = "DAVID";
+
+        let queryHistory = [];
+        let preventasList = [];
+        let activeInlineView = "list";
+        let editingPreventaId = null;
+
+        function showToast(message, isError = false) {
+            const toastEl = document.getElementById("toast");
+            const msgEl = document.getElementById("toast-message");
+            const iconEl = document.getElementById("toast-icon");
+            if (!toastEl || !msgEl) return;
+
+            msgEl.textContent = message;
+            if (iconEl) {
+                iconEl.className = isError
+                    ? "w-2.5 h-2.5 rounded-full bg-rose-400"
+                    : "w-2.5 h-2.5 rounded-full bg-emerald-400";
+            }
+            toastEl.classList.remove("opacity-0", "translate-y-4");
+            toastEl.classList.add("opacity-100", "translate-y-0");
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastEl.classList.add("opacity-0", "translate-y-4");
+                toastEl.classList.remove("opacity-100", "translate-y-0");
+            }, 2600);
+        }
+
+        function escapeHtml(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function getTodayIsoDate() {
+            const d = new Date();
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, "0");
+            const dd = String(d.getDate()).padStart(2, "0");
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function getNowTimeStr() {
+            const d = new Date();
+            return d.toTimeString().slice(0, 8);
+        }
+
+        function loadOrusState() {
+            try {
+                const rawHist = localStorage.getItem(STORAGE_KEYS.HISTORY);
+                queryHistory = rawHist ? JSON.parse(rawHist) : [];
+            } catch (_) {
+                queryHistory = [];
+            }
+            try {
+                const rawPrev = localStorage.getItem(STORAGE_KEYS.PREVENTAS);
+                preventasList = rawPrev ? JSON.parse(rawPrev) : [];
+            } catch (_) {
+                preventasList = [];
+            }
+        }
+
+        function saveQueryHistory() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(queryHistory.slice(0, 120)));
+            } catch (_) {}
+        }
+
+        function savePreventasState() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.PREVENTAS, JSON.stringify(preventasList));
+            } catch (_) {}
+            renderPreventasModalList();
+            if (activeInlineView === "stats") renderStatsView();
+        }
+
+        function registerCurrentCodeInHistory(force = false) {
+            const inputEl = document.getElementById("barcode-result");
+            const code = normalizeScannedCode(inputEl && inputEl.value);
+            if (!code) return;
+            const today = getTodayIsoDate();
+            if (!force && queryHistory.length > 0 && queryHistory[0].code === code && queryHistory[0].date === today) {
+                return;
+            }
+            queryHistory.unshift({
+                code,
+                format: detectCodeFormatLabel(code),
+                date: today,
+                time: getNowTimeStr()
+            });
+            saveQueryHistory();
+            renderQueryHistory();
+        }
+
+        function renderQueryHistory() {
+            const listEl = document.getElementById("query-history-list");
+            const dateLabel = document.getElementById("history-date-label");
+            const today = getTodayIsoDate();
+            if (dateLabel) {
+                const [y, m, d] = today.split("-");
+                dateLabel.textContent = `Hoy • ${d}/${m}/${y}`;
+            }
+            if (!listEl) return;
+
+            const todayItems = queryHistory.filter((item) => item.date === today);
+            if (todayItems.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-3">Aún no hay EAN o SKU consultados.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = todayItems.map((item) => `
+                <button type="button" onclick="selectHistoryCode('${escapeHtml(item.code)}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800/90 transition-colors text-left">
+                    <span class="font-mono text-xs sm:text-sm font-bold text-emerald-400 tracking-wide">${escapeHtml(item.code)}</span>
+                    <span class="font-mono text-[11px] text-slate-400">${escapeHtml(item.time)}</span>
+                </button>
+            `).join("");
+        }
+
+        function selectHistoryCode(code) {
+            const inputEl = document.getElementById("barcode-result");
+            if (!inputEl) return;
+            inputEl.value = code;
+            handleManualEanInput();
+            copyTextFallback(code);
+            showToast(`Código ${code} seleccionado y copiado`);
+        }
+
+        function clearQueryHistory() {
+            queryHistory = [];
+            saveQueryHistory();
+            renderQueryHistory();
+            showToast("Historial de consultas limpiado");
+        }
+
+        function toggleVoiceLang() {
+            voiceLang = voiceLang === "es-ES" ? "en-US" : "es-ES";
+            const btn = document.getElementById("btn-voice-lang");
+            if (btn) btn.textContent = voiceLang === "es-ES" ? "VOZ: ES" : "VOZ: EN";
+            if (isListening && voiceRecognition) {
+                try { voiceRecognition.stop(); } catch (_) {}
+            }
+            showToast(`Idioma de voz: ${voiceLang === "es-ES" ? "Español" : "Inglés"}`);
+        }
+
+        function parseSpokenDigits(transcript) {
+            const map = {
+                "cero": "0", "zero": "0", "uno": "1", "una": "1", "one": "1",
+                "dos": "2", "two": "2", "tres": "3", "three": "3",
+                "cuatro": "4", "four": "4", "cinco": "5", "five": "5",
+                "seis": "6", "six": "6", "siete": "7", "seven": "7",
+                "ocho": "8", "eight": "8", "nueve": "9", "nine": "9"
+            };
+            const tokens = String(transcript || "").toLowerCase().split(/[\s,.-]+/);
+            let out = "";
+            for (const tok of tokens) {
+                if (map[tok] !== undefined) out += map[tok];
+                else if (/^[a-z0-9]+$/i.test(tok)) out += tok.toUpperCase();
+            }
+            return normalizeScannedCode(out);
+        }
+
+        function toggleVoiceInput() {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const micBtn = document.getElementById("btn-mic");
+            if (!SpeechRec) {
+                showToast("Reconocimiento de voz no soportado en este navegador", true);
+                return;
+            }
+            if (isListening) {
+                shouldKeepListening = false;
+                isListening = false;
+                try { voiceRecognition && voiceRecognition.stop(); } catch (_) {}
+                if (micBtn) micBtn.classList.remove("bg-red-600", "text-white", "animate-pulse");
+                return;
+            }
+
+            shouldKeepListening = true;
+            voiceRecognition = new SpeechRec();
+            voiceRecognition.lang = voiceLang;
+            voiceRecognition.continuous = false;
+            voiceRecognition.interimResults = false;
+
+            voiceRecognition.onstart = () => {
+                isListening = true;
+                if (micBtn) micBtn.classList.add("bg-red-600", "text-white", "animate-pulse");
+                showToast("Escuchando código EAN o SKU...");
+            };
+
+            voiceRecognition.onresult = (event) => {
+                const transcript = event.results?.[0]?.[0]?.transcript || "";
+                const parsed = parseSpokenDigits(transcript);
+                if (parsed) {
+                    const inputEl = document.getElementById("barcode-result");
+                    if (inputEl) inputEl.value = parsed;
+                    handleManualEanInput();
+                    registerCurrentCodeInHistory(true);
+                    playBeepSound();
+                    showToast(`Voz capturada: ${parsed}`);
+                }
+            };
+
+            voiceRecognition.onerror = () => {
+                isListening = false;
+                shouldKeepListening = false;
+                if (micBtn) micBtn.classList.remove("bg-red-600", "text-white", "animate-pulse");
+            };
+
+            voiceRecognition.onend = () => {
+                isListening = false;
+                if (micBtn) micBtn.classList.remove("bg-red-600", "text-white", "animate-pulse");
+            };
+
+            try {
+                voiceRecognition.start();
+            } catch (_) {}
+        }
+
+        function setInlineView(view) {
+            activeInlineView = view;
+            const listView = document.getElementById("inline-view-list");
+            const statsView = document.getElementById("inline-view-stats");
+            const tabList = document.getElementById("tab-inline-list");
+            const tabStats = document.getElementById("tab-inline-stats");
+
+            if (view === "stats") {
+                if (listView) listView.classList.add("hidden");
+                if (statsView) statsView.classList.remove("hidden");
+                if (tabStats) tabStats.className = "py-2 px-3 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 transition-all";
+                if (tabList) tabList.className = "py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200 transition-all";
+                renderStatsView();
+            } else {
+                if (statsView) statsView.classList.add("hidden");
+                if (listView) listView.classList.remove("hidden");
+                if (tabList) tabList.className = "py-2 px-3 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 transition-all";
+                if (tabStats) tabStats.className = "py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200 transition-all";
+            }
+        }
+
+        function registerNewPreventa() {
+            const suffixInput = document.getElementById("preventa-suffix-input");
+            const rawSuffix = String(suffixInput && suffixInput.value || "").trim().replace(/\s+/g, "");
+            if (!rawSuffix) {
+                showToast("Introduce el número de preventa tras 600", true);
+                if (suffixInput) suffixInput.focus();
+                return;
+            }
+            const fullCode = rawSuffix.startsWith("600") ? rawSuffix : `600${rawSuffix}`;
+            const newItem = {
+                id: `prev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                preventaCode: fullCode,
+                createdAt: getNowTimeStr(),
+                date: getTodayIsoDate(),
+                hasInvoice: false,
+                invoiceNumber: "",
+                invoiceDate: "",
+                invoiceTime: "",
+                totalAmount: 0,
+                category: "GAE",
+                gar1: 0,
+                gar3: 0,
+                wdsProducts: [],
+                wdsProtections: [],
+                isPelikan: false,
+                pelikanClosed: false,
+                pelikanShipmentId: "",
+                pelikanServiceType: "",
+                pelikanDeliveryDate: "",
+                pelikanDeliverySlot: "",
+                pelikanCustomerName: "",
+                pelikanCustomerDni: "",
+                pelikanCustomerPhones: "",
+                pelikanCustomerNotes: "",
+                pelikanAddress: "",
+                pelikanLocationNotes: "",
+                pelikanEntregas: [],
+                pelikanRecogida: "",
+                pelikanPlanRenove: ""
+            };
+            preventasList.unshift(newItem);
+            if (suffixInput) suffixInput.value = "";
+            savePreventasState();
+            showToast(`Preventa ${fullCode} guardada`);
+        }
+
+        function deletePreventaItem(id) {
+            preventasList = preventasList.filter((p) => p.id !== id);
+            if (editingPreventaId === id) editingPreventaId = null;
+            savePreventasState();
+            showToast("Registro eliminado");
+        }
+
+        function togglePreventaEditor(id) {
+            editingPreventaId = editingPreventaId === id ? null : id;
+            renderPreventasModalList();
+        }
+
+        function saveInlinePreventaEdits(id) {
+            const item = preventasList.find((p) => p.id === id);
+            if (!item) return;
+
+            const invVal = (document.getElementById(`edit-inv-${id}`)?.value || "").trim().toUpperCase();
+            const prevVal = (document.getElementById(`edit-prev-${id}`)?.value || "").trim();
+            const totRaw = (document.getElementById(`edit-tot-${id}`)?.value || "0").replace(",", ".");
+            const catVal = document.getElementById(`edit-cat-${id}`)?.value || "GAE";
+            const g1Val = parseInt(document.getElementById(`edit-g1-${id}`)?.value || "0", 10) || 0;
+            const g3Val = parseInt(document.getElementById(`edit-g3-${id}`)?.value || "0", 10) || 0;
+
+            const shipId = (document.getElementById(`edit-pel-ship-${id}`)?.value || "").trim().toUpperCase();
+            const custName = (document.getElementById(`edit-pel-name-${id}`)?.value || "").trim();
+            const custDni = (document.getElementById(`edit-pel-dni-${id}`)?.value || "").trim().toUpperCase();
+            const custPhone = (document.getElementById(`edit-pel-phone-${id}`)?.value || "").trim();
+            const addrVal = (document.getElementById(`edit-pel-addr-${id}`)?.value || "").trim();
+
+            item.preventaCode = prevVal || item.preventaCode;
+            item.invoiceNumber = invVal;
+            item.hasInvoice = Boolean(invVal);
+            item.totalAmount = parseFloat(totRaw) || 0;
+            item.category = catVal;
+            item.gar1 = g1Val;
+            item.gar3 = g3Val;
+
+            if (shipId || custName || addrVal) {
+                item.isPelikan = true;
+                item.pelikanShipmentId = shipId;
+                item.pelikanCustomerName = custName;
+                item.pelikanCustomerDni = custDni;
+                item.pelikanCustomerPhones = custPhone;
+                item.pelikanAddress = addrVal;
+                item.pelikanClosed = Boolean(invVal);
+            }
+
+            editingPreventaId = null;
+            savePreventasState();
+            showToast("Cambios guardados correctamente");
+        }
+
+        function buildCleanReturnUrl() {
+            try {
+                const u = new URL(window.location.href);
+                u.searchParams.delete("pelikanData");
+                u.searchParams.delete("wdsData");
+                return u.toString();
+            } catch (_) {
+                return "";
+            }
+        }
+
+        function openExternalIntegrationUrl(targetUrl) {
+            const popup = window.open(targetUrl, "_blank");
+            if (!popup || popup.closed) {
+                const a = document.createElement("a");
+                a.href = targetUrl;
+                a.target = "_blank";
+                a.rel = "noopener";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        }
+
+        function invokePelikanApp(preventaId) {
+            const item = preventasList.find((p) => p.id === preventaId);
+            const url = new URL(PELIKAN_APP_URL);
+            url.searchParams.set("preventaId", preventaId);
+            if (item && item.preventaCode) url.searchParams.set("preventa", item.preventaCode);
+            url.searchParams.set("user", CURRENT_USER_NAME);
+            const ret = buildCleanReturnUrl();
+            if (ret && ret.startsWith("http")) url.searchParams.set("returnUrl", ret);
+            openExternalIntegrationUrl(url.toString());
+        }
+
+        function invokeWdsApp(preventaId) {
+            const item = preventasList.find((p) => p.id === preventaId);
+            const url = new URL(WDS_APP_URL);
+            url.searchParams.set("preventaId", preventaId);
+            if (item && item.preventaCode) url.searchParams.set("preventa", item.preventaCode);
+            url.searchParams.set("user", CURRENT_USER_NAME);
+            const ret = buildCleanReturnUrl();
+            if (ret && ret.startsWith("http")) url.searchParams.set("returnUrl", ret);
+            openExternalIntegrationUrl(url.toString());
+        }
+
+        function applyReturnedPelikanPayload(payload) {
+            if (!payload) return;
+            const cab = payload.cabecera || {};
+            const cons = payload.consumidor || {};
+            const ubic = payload.ubicacion || {};
+            const serv = payload.servicios || {};
+
+            let target = preventasList.find((p) => p.id === payload.preventaId)
+                || (cab.numeroFactura && preventasList.find((p) => p.invoiceNumber && p.invoiceNumber.includes(cab.numeroFactura.split(" ")[0])))
+                || preventasList[0];
+
+            if (!target) {
+                target = {
+                    id: `prev_${Date.now()}`,
+                    preventaCode: payload.preventa || "600--",
+                    createdAt: getNowTimeStr(),
+                    date: getTodayIsoDate(),
+                    hasInvoice: false,
+                    invoiceNumber: "",
+                    totalAmount: 0,
+                    category: "GAE",
+                    gar1: 0,
+                    gar3: 0,
+                    wdsProducts: [],
+                    wdsProtections: []
+                };
+                preventasList.unshift(target);
+            }
+
+            target.isPelikan = true;
+            if (cab.numeroFactura) {
+                target.invoiceNumber = cab.numeroFactura;
+                target.hasInvoice = true;
+            }
+            target.pelikanClosed = Boolean(target.invoiceNumber);
+            target.pelikanShipmentId = payload.identificadorEnvio || "";
+            target.pelikanServiceType = cab.tipoServicio || "";
+            target.pelikanDeliveryDate = cab.fechaPrevista || "";
+            target.pelikanDeliverySlot = cab.franjaHoraria || "";
+            target.pelikanCustomerName = cons.nombre || "";
+            target.pelikanCustomerDni = cons.dniNie || "";
+            target.pelikanCustomerPhones = cons.telefonos || "";
+            target.pelikanCustomerNotes = cons.notas || "";
+            target.pelikanAddress = ubic.direccion || "";
+            target.pelikanLocationNotes = ubic.notas || "";
+            target.pelikanEntregas = Array.isArray(serv.entregas) ? serv.entregas : [];
+            target.pelikanRecogida = serv.recogida || "";
+            target.pelikanPlanRenove = serv.planRenove || "";
+
+            savePreventasState();
+            showToast("Datos de PELIKAN recibidos en ORUS");
+        }
+
+        function applyReturnedWdsPayload(payload) {
+            if (!payload) return;
+            const d = payload.data || payload;
+            const invNum = (d.numeroFactura || "").trim().toUpperCase();
+
+            let target = preventasList.find((p) => p.id === payload.preventaId)
+                || (invNum && preventasList.find((p) => p.invoiceNumber && p.invoiceNumber.includes(invNum)))
+                || preventasList[0];
+
+            if (!target) {
+                target = {
+                    id: `prev_${Date.now()}`,
+                    preventaCode: payload.preventa || "600--",
+                    createdAt: getNowTimeStr(),
+                    date: getTodayIsoDate(),
+                    hasInvoice: false,
+                    invoiceNumber: "",
+                    totalAmount: 0,
+                    category: "GAE",
+                    gar1: 0,
+                    gar3: 0,
+                    isPelikan: false
+                };
+                preventasList.unshift(target);
+            }
+
+            if (invNum) {
+                target.invoiceNumber = invNum;
+                target.hasInvoice = true;
+                if (target.isPelikan) target.pelikanClosed = true;
+            }
+            target.invoiceDate = d.fechaFactura || "";
+            target.invoiceTime = d.horaFactura || "";
+            target.wdsProducts = Array.isArray(d.productos) ? d.productos : [];
+            target.wdsProtections = Array.isArray(d.serviciosProteccion) ? d.serviciosProteccion : [];
+
+            let g1 = 0;
+            let g3 = 0;
+            target.wdsProtections.forEach((prot) => {
+                const t = String(prot.tipo || "").toUpperCase();
+                if (/3\s*A/.test(t)) g3++;
+                else if (/1\s*A|P[ÓO]LIZA|SEGURO/.test(t)) g1++;
+            });
+            target.gar1 = g1;
+            target.gar3 = g3;
+
+            const parsedTotal = parseFloat(String(d.totalFactura || "0").replace(/[^\d,.-]/g, "").replace(",", "."));
+            if (!Number.isNaN(parsedTotal) && parsedTotal > 0) {
+                target.totalAmount = parsedTotal;
+            }
+
+            editingPreventaId = target.id;
+            savePreventasState();
+            showToast("Factura WDS recibida · Verifica y guarda");
+        }
+
+        function formatEuro(num) {
+            return `${Number(num || 0).toFixed(2).replace(".", ",")} €`;
+        }
+
+        function renderPreventasModalList() {
+            const container = document.getElementById("preventas-modal-list");
+            const summaryEl = document.getElementById("preventas-home-summary");
+            const unclosedBadge = document.getElementById("pelikan-unclosed-badge");
+
+            const totalPreventas = preventasList.length;
+            const totalFacturas = preventasList.filter((p) => p.hasInvoice).length;
+            const unclosedPelikan = preventasList.filter((p) => p.isPelikan && !p.hasInvoice).length;
+
+            if (summaryEl) {
+                summaryEl.textContent = `${totalPreventas} preventas • ${totalFacturas} facturas`;
+            }
+            if (unclosedBadge) {
+                if (unclosedPelikan > 0) {
+                    unclosedBadge.textContent = `${unclosedPelikan} Pelikan sin cerrar`;
+                    unclosedBadge.classList.remove("hidden");
+                } else {
+                    unclosedBadge.classList.add("hidden");
+                }
+            }
+
+            if (!container) return;
+            if (preventasList.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No hay preventas registradas todavía.</p>`;
+                return;
+            }
+
+            container.innerHTML = preventasList.map((item) => {
+                const isEditing = editingPreventaId === item.id;
+                const statusTag = item.hasInvoice
+                    ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-extrabold">FACTURA</span>`
+                    : `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-extrabold">PREVENTA</span>`;
+
+                const pelikanSummaryHtml = (item.isPelikan || item.pelikanCustomerName || item.pelikanShipmentId) ? `
+                    <div class="mt-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-sky-500/30 text-[11px] space-y-1">
+                        <div class="flex flex-wrap items-center justify-between gap-1 text-sky-300 font-bold">
+                            <span>ID Envío: <span class="font-mono text-white">${escapeHtml(item.pelikanShipmentId || "---")}</span></span>
+                            <span>Servicio: <span class="text-amber-300">${escapeHtml(item.pelikanServiceType || "---")}</span></span>
+                        </div>
+                        <p class="text-slate-300">Entrega: <span class="text-white font-semibold">${escapeHtml(item.pelikanDeliveryDate || "---")} (${escapeHtml(item.pelikanDeliverySlot || "---")})</span></p>
+                        <p class="text-slate-300">Consumidor: <span class="text-white font-semibold">${escapeHtml(item.pelikanCustomerName || "---")}</span> ${item.pelikanCustomerDni ? `(${escapeHtml(item.pelikanCustomerDni)})` : ""}</p>
+                        ${item.pelikanCustomerPhones ? `<p class="text-slate-300">Tel: <span class="font-mono text-white">${escapeHtml(item.pelikanCustomerPhones)}</span></p>` : ""}
+                        ${item.pelikanAddress ? `<p class="text-slate-300">Dirección: <span class="text-slate-100">${escapeHtml(item.pelikanAddress)}</span></p>` : ""}
+                        ${(item.pelikanEntregas || []).map((ent) => `
+                            <p class="text-emerald-300 font-mono text-[10px]">• (${escapeHtml(ent.tiendaCodigo || "---")}) ${escapeHtml(ent.tiendaNombre || "")} / ${escapeHtml(ent.sku || "")} / ${escapeHtml(ent.producto || "")}</p>
+                        `).join("")}
+                        ${item.pelikanRecogida ? `<p class="text-purple-300 font-bold">Recogida: ${escapeHtml(item.pelikanRecogida)}</p>` : ""}
+                        ${item.pelikanPlanRenove ? `<p class="text-teal-300 font-bold">Plan Renove: ${escapeHtml(item.pelikanPlanRenove)}</p>` : ""}
+                    </div>
+                ` : "";
+
+                const wdsSummaryHtml = ((item.wdsProducts && item.wdsProducts.length) || (item.wdsProtections && item.wdsProtections.length)) ? `
+                    <div class="mt-2 p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 text-[11px] space-y-1">
+                        <div class="flex items-center justify-between text-amber-300 font-bold">
+                            <span>Detalle Factura WDS</span>
+                            <span class="font-mono text-[10px] text-slate-400">${escapeHtml(item.invoiceDate || "")} ${escapeHtml(item.invoiceTime || "")}</span>
+                        </div>
+                        ${(item.wdsProducts || []).map((pr) => `
+                            <div class="flex justify-between gap-2 text-slate-200">
+                                <span class="truncate">${pr.ean ? `[${escapeHtml(pr.ean)}] ` : ""}${escapeHtml(pr.nombre || "")}</span>
+                                <span class="font-mono font-bold text-white shrink-0">${escapeHtml(pr.precio || "")} €</span>
+                            </div>
+                        `).join("")}
+                        ${(item.wdsProtections || []).map((pt) => `
+                            <div class="flex justify-between gap-2 text-sky-300">
+                                <span class="truncate">+ ${escapeHtml(pt.tipo || "")}</span>
+                                <span class="font-mono font-bold shrink-0">${escapeHtml(pt.precio || "")} €</span>
+                            </div>
+                        `).join("")}
+                    </div>
+                ` : "";
+
+                const editorHtml = isEditing ? `
+                    <div class="mt-3 pt-3 border-t border-slate-800 space-y-2.5 text-xs">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Preventa (600xx)</label>
+                                <input id="edit-prev-${item.id}" type="text" value="${escapeHtml(item.preventaCode)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Nº Factura (JAQ00X/...)</label>
+                                <input id="edit-inv-${item.id}" type="text" value="${escapeHtml(item.invoiceNumber)}" placeholder="JAQ004/024170" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white uppercase" />
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2">
+                            <div class="col-span-2">
+                                <label class="block text-[10px] text-slate-400 mb-1">Total (€)</label>
+                                <input id="edit-tot-${item.id}" type="text" value="${String(item.totalAmount || 0).replace(".", ",")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-amber-300 font-bold" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Familia</label>
+                                <select id="edit-cat-${item.id}" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                                    <option value="GAE" ${item.category === "GAE" ? "selected" : ""}>GAE 61</option>
+                                    <option value="PAE" ${item.category === "PAE" ? "selected" : ""}>PAE 51</option>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <div>
+                                    <label class="block text-[10px] text-slate-400 mb-1">G1A</label>
+                                    <input id="edit-g1-${item.id}" type="number" min="0" value="${item.gar1 || 0}" class="w-full px-1.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-center text-white" />
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] text-slate-400 mb-1">G3A</label>
+                                    <input id="edit-g3-${item.id}" type="number" min="0" value="${item.gar3 || 0}" class="w-full px-1.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-center text-white" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">ID Envío Pelikan</label>
+                                <input id="edit-pel-ship-${item.id}" type="text" value="${escapeHtml(item.pelikanShipmentId || "")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white uppercase" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">DNI / NIE</label>
+                                <input id="edit-pel-dni-${item.id}" type="text" value="${escapeHtml(item.pelikanCustomerDni || "")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white uppercase" />
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Consumidor</label>
+                                <input id="edit-pel-name-${item.id}" type="text" value="${escapeHtml(item.pelikanCustomerName || "")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Teléfono</label>
+                                <input id="edit-pel-phone-${item.id}" type="text" value="${escapeHtml(item.pelikanCustomerPhones || "")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white" />
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Dirección de Entrega</label>
+                            <input id="edit-pel-addr-${item.id}" type="text" value="${escapeHtml(item.pelikanAddress || "")}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white" />
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-1">
+                            <button type="button" onclick="togglePreventaEditor('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold">Cancelar</button>
+                            <button type="button" onclick="saveInlinePreventaEdits('${item.id}')" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow">Guardar</button>
+                        </div>
+                    </div>
+                ` : "";
+
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-950 border ${item.isPelikan && !item.hasInvoice ? "border-red-500/60" : "border-slate-800"}">
+                        <!-- Fila superior: Estado y Botones de acción -->
+                        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/70">
+                            <div class="flex items-center gap-1.5">
+                                ${statusTag}
+                                ${item.isPelikan ? `<span class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[10px] font-extrabold">PELIKAN</span>` : ""}
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="togglePreventaEditor('${item.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold">Editar</button>
+                                <button type="button" onclick="invokePelikanApp('${item.id}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold">PELIKAN</button>
+                                <button type="button" onclick="invokeWdsApp('${item.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold">WDS</button>
+                                <button type="button" onclick="deletePreventaItem('${item.id}')" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white text-xs font-bold flex items-center justify-center">✕</button>
+                            </div>
+                        </div>
+
+                        <!-- Fila inferior a ancho completo: Factura/Preventa e Importe -->
+                        <div class="pt-2 flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-mono text-sm font-extrabold text-white truncate">
+                                    ${escapeHtml(item.hasInvoice ? item.invoiceNumber : `Preventa ${item.preventaCode}`)}
+                                </p>
+                                <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-400">
+                                    <span>Prev: <strong class="font-mono text-slate-200">${escapeHtml(item.preventaCode)}</strong></span>
+                                    <span>•</span>
+                                    <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold text-[10px]">${item.category === "PAE" ? "PAE 51" : "GAE 61"}</span>
+                                    ${(item.gar1 || item.gar3) ? `<span class="px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 font-bold text-[10px]">G1:${item.gar1 || 0} G3:${item.gar3 || 0}</span>` : ""}
+                                </div>
+                            </div>
+                            <div class="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-right">
+                                <span class="font-mono text-sm font-extrabold text-amber-300 whitespace-nowrap">${formatEuro(item.totalAmount)}</span>
+                            </div>
+                        </div>
+
+                        ${pelikanSummaryHtml}
+                        ${wdsSummaryHtml}
+                        ${editorHtml}
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function buildStatsSummaryText() {
+            const total = preventasList.length;
+            const invoiced = preventasList.filter((p) => p.hasInvoice);
+            const pending = preventasList.filter((p) => !p.hasInvoice);
+            const gaeItems = invoiced.filter((p) => p.category !== "PAE");
+            const paeItems = invoiced.filter((p) => p.category === "PAE");
+
+            const sumAmount = (arr) => arr.reduce((acc, x) => acc + (Number(x.totalAmount) || 0), 0);
+            const totalEur = sumAmount(invoiced);
+            const gaeEur = sumAmount(gaeItems);
+            const paeEur = sumAmount(paeItems);
+            const totalGar1 = invoiced.reduce((acc, x) => acc + (Number(x.gar1) || 0), 0);
+            const totalGar3 = invoiced.reduce((acc, x) => acc + (Number(x.gar3) || 0), 0);
+            const convRate = total > 0 ? ((invoiced.length / total) * 100).toFixed(1) : "0.0";
+
+            return [
+                `INFORME DE VENTAS ORUS · WORTEN CANARIAS`,
+                `Usuario: ${CURRENT_USER_NAME} | Fecha: ${getTodayIsoDate()}`,
+                `==========================================`,
+                `• Preventas totales: ${total}`,
+                `• Facturas cerradas: ${invoiced.length} (${convRate}%)`,
+                `• Preventas pendientes: ${pending.length}`,
+                `• Facturación Total: ${formatEuro(totalEur)}`,
+                `  - GAE (61): ${gaeItems.length} ops -> ${formatEuro(gaeEur)}`,
+                `  - PAE (51): ${paeItems.length} ops -> ${formatEuro(paeEur)}`,
+                `• Garantías: 1 Año = ${totalGar1} | 3 Años = ${totalGar3}`
+            ].join("\n");
+        }
+
+        function renderStatsView() {
+            const kpiGrid = document.getElementById("stats-kpi-grid");
+            const reportPre = document.getElementById("stats-report-preview");
+            const invoiced = preventasList.filter((p) => p.hasInvoice);
+            const totalEur = invoiced.reduce((acc, x) => acc + (Number(x.totalAmount) || 0), 0);
+            const conv = preventasList.length > 0 ? Math.round((invoiced.length / preventasList.length) * 100) : 0;
+
+            if (kpiGrid) {
+                kpiGrid.innerHTML = `
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="block text-[10px] text-slate-400 uppercase">Total Facturado</span>
+                        <span class="font-mono text-base font-extrabold text-emerald-400">${formatEuro(totalEur)}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="block text-[10px] text-slate-400 uppercase">Conversión</span>
+                        <span class="font-mono text-base font-extrabold text-amber-300">${conv}% (${invoiced.length}/${preventasList.length})</span>
+                    </div>
+                `;
+            }
+            if (reportPre) {
+                reportPre.textContent = buildStatsSummaryText();
+            }
+        }
+
+        function copyStatsReportText() {
+            copyTextFallback(buildStatsSummaryText());
+            showToast("Informe copiado al portapapeles");
+        }
+
+        function downloadStatsReportTxt() {
+            const blob = new Blob([buildStatsSummaryText()], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `INFORME_ORUS_${CURRENT_USER_NAME}_${getTodayIsoDate()}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Informe .TXT descargado");
+        }
+
+        function exportShiftSalesTxt() {
+            const lines = [
+                `ORUS_SHIFT_EXPORT|USER=${CURRENT_USER_NAME}|DATE=${getTodayIsoDate()}`,
+                ...preventasList.map((p) => JSON.stringify(p))
+            ];
+            const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `CIERRE_ORUS_${CURRENT_USER_NAME}_${getTodayIsoDate()}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Cierre .TXT exportado");
+        }
+
+        function importShiftSalesTxt(event) {
+            const file = event && event.target && event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const lines = String(ev.target.result || "").split(/\r?\n/).filter(Boolean);
+                const loaded = [];
+                for (const line of lines) {
+                    if (line.startsWith("{")) {
+                        try { loaded.push(JSON.parse(line)); } catch (_) {}
+                    }
+                }
+                if (loaded.length > 0) {
+                    preventasList = loaded;
+                    savePreventasState();
+                    showToast(`${loaded.length} registros cargados desde .TXT`);
+                } else {
+                    showToast("No se encontraron registros válidos en el archivo", true);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = "";
+        }
+
+        function checkUrlReturnPayloads() {
+            try {
+                const url = new URL(window.location.href);
+                const pelikanB64 = url.searchParams.get("pelikanData");
+                const wdsB64 = url.searchParams.get("wdsData");
+                let changed = false;
+
+                if (pelikanB64) {
+                    const json = decodeURIComponent(escape(atob(pelikanB64)));
+                    applyReturnedPelikanPayload(JSON.parse(json));
+                    url.searchParams.delete("pelikanData");
+                    changed = true;
+                }
+                if (wdsB64) {
+                    const json = decodeURIComponent(escape(atob(wdsB64)));
+                    applyReturnedWdsPayload(JSON.parse(json));
+                    url.searchParams.delete("wdsData");
+                    changed = true;
+                }
+                if (changed) {
+                    window.history.replaceState({}, document.title, url.toString());
+                }
+            } catch (_) {}
+        }
+
+        window.addEventListener("message", (event) => {
+            const msg = event.data;
+            if (!msg || typeof msg !== "object") return;
+            if (msg.type === "PELIKAN_DATA_READY") {
+                const payload = msg.payload || (msg.base64 ? JSON.parse(decodeURIComponent(escape(atob(msg.base64)))) : null);
+                applyReturnedPelikanPayload(payload);
+            } else if (msg.type === "WDS_DATA_READY") {
+                const payload = msg.payload || (msg.base64 ? JSON.parse(decodeURIComponent(escape(atob(msg.base64)))) : null);
+                applyReturnedWdsPayload(payload);
+            }
+        });
+
+        function initOrusApp() {
+            loadOrusState();
+            renderQueryHistory();
+            renderPreventasModalList();
+            handleManualEanInput();
+            checkUrlReturnPayloads();
+        }
+
+        function setLaserCapturedState(captured) {
+            const laserEl = document.getElementById("laser");
+            const badgeEl = document.getElementById("status-badge");
+            if (!laserEl) return;
+            if (laserResetTimer) {
+                clearTimeout(laserResetTimer);
+                laserResetTimer = null;
+            }
+            if (captured) {
+                laserEl.classList.add("laser-captured");
+                if (badgeEl) {
+                    badgeEl.textContent = "EAN / SKU Capturado";
+                    badgeEl.className = "px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/60";
+                }
+                laserResetTimer = setTimeout(() => {
+                    laserEl.classList.remove("laser-captured");
+                    if (isScanning) {
+                        setScannerStatus("Buscando EAN / SKU...", true);
+                    }
+                }, 1400);
+            } else {
+                laserEl.classList.remove("laser-captured");
+            }
+        }
 
         function setScannerStatus(text, isActive = false) {
             const badge = document.getElementById("status-badge");
             if (!badge) return;
             badge.textContent = text;
             badge.className = isActive
-                ? "px-2.5 py-1 text-[11px] font-semibold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                ? "px-2.5 py-1 text-[11px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40"
                 : "px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-800 text-slate-300 border border-slate-700";
+        }
+
+        function normalizeScannedCode(raw) {
+            if (!raw) return "";
+            const cleaned = String(raw).trim().toUpperCase().replace(/[^A-Z0-9\-]/g, "");
+            if (!cleaned) return "";
+            // Si es numérico puro con 14 dígitos empezando por 0 (GTIN-14 de EAN-13), normalizar a 13 dígitos
+            if (/^0\d{13}$/.test(cleaned)) {
+                return cleaned.slice(1);
+            }
+            return cleaned;
+        }
+
+        function detectCodeFormatLabel(code) {
+            if (!code) return "";
+            if (/^\d{13}$/.test(code)) return "EAN-13";
+            if (/^\d{8}$/.test(code)) return "EAN-8";
+            if (/^\d{12}$/.test(code)) return "UPC-A";
+            if (/^\d{6,9}$/.test(code)) return "SKU";
+            return "CÓDIGO";
+        }
+
+        function playBeepSound() {
+            try {
+                if (typeof Tone !== "undefined") {
+                    if (Tone.context && Tone.context.state !== "running") {
+                        Tone.start().catch(() => {});
+                    }
+                    const synth = new Tone.Synth({
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.05 }
+                    }).toDestination();
+                    synth.triggerAttackRelease("B5", "16n");
+                    return;
+                }
+            } catch (_) {}
+
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = 1046;
+                gain.gain.value = 0.08;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.09);
+            } catch (_) {}
+        }
+
+        function handleManualEanInput() {
+            const inputEl = document.getElementById("barcode-result");
+            const clearBtn = document.getElementById("btn-clear-ean");
+            const copyBtn = document.getElementById("btn-copy");
+            const formatBadge = document.getElementById("format-badge");
+            const wortenLink = document.getElementById("worten-link");
+            const wortenSub = document.getElementById("worten-subtext");
+            const salesSub = document.getElementById("salestool-subtext");
+
+            if (!inputEl) return;
+            const code = normalizeScannedCode(inputEl.value);
+            if (inputEl.value !== code) {
+                inputEl.value = code;
+            }
+
+            if (code) {
+                if (clearBtn) clearBtn.classList.remove("hidden");
+                if (copyBtn) {
+                    copyBtn.disabled = false;
+                    copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white cursor-pointer shadow-lg shadow-emerald-600/20";
+                }
+                if (formatBadge) {
+                    formatBadge.textContent = detectCodeFormatLabel(code);
+                    formatBadge.classList.remove("hidden");
+                }
+                if (wortenLink) {
+                    wortenLink.href = `https://www.canarias.worten.es/search?query=${encodeURIComponent(code)}`;
+                }
+                if (wortenSub) wortenSub.textContent = `Buscar ${code}`;
+                if (salesSub) salesSub.textContent = `Consultar ${code} (copia auto)`;
+            } else {
+                if (clearBtn) clearBtn.classList.add("hidden");
+                if (copyBtn) {
+                    copyBtn.disabled = true;
+                    copyBtn.className = "w-12 h-12 shrink-0 p-3 rounded-xl flex items-center justify-center transition-all bg-slate-800 text-slate-500 cursor-not-allowed disabled:opacity-50";
+                }
+                if (formatBadge) formatBadge.classList.add("hidden");
+                if (wortenLink) wortenLink.href = "https://www.canarias.worten.es/";
+                if (wortenSub) wortenSub.textContent = "Catálogo web cliente";
+                if (salesSub) salesSub.textContent = "Intranet red tienda";
+            }
+        }
+
+        function clearEanField() {
+            const inputEl = document.getElementById("barcode-result");
+            if (inputEl) {
+                inputEl.value = "";
+                inputEl.focus();
+            }
+            liveDetectedCode = "";
+            setLaserCapturedState(false);
+            handleManualEanInput();
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+            } catch (_) {}
+            document.body.removeChild(ta);
+        }
+
+        function copyCode() {
+            const inputEl = document.getElementById("barcode-result");
+            const code = normalizeScannedCode(inputEl && inputEl.value);
+            if (!code) return;
+            copyTextFallback(code);
+            registerCurrentCodeInHistory(true);
+            showToast(`Código ${code} copiado`);
+        }
+
+        function openSalestoolWithCode() {
+            const inputEl = document.getElementById("barcode-result");
+            const code = normalizeScannedCode(inputEl && inputEl.value);
+            if (code) {
+                copyTextFallback(code);
+                registerCurrentCodeInHistory(true);
+                showToast(`Código ${code} copiado para Salestool`);
+            }
+        }
+
+        async function stopScanner() {
+            if (scanLoopTimer) {
+                clearTimeout(scanLoopTimer);
+                scanLoopTimer = null;
+            }
+            isScanning = false;
+            isDecodingFrame = false;
+            setLaserCapturedState(false);
+
+            if (html5QrCode) {
+                try {
+                    if (html5QrCode.isScanning) {
+                        await html5QrCode.stop();
+                    }
+                    await html5QrCode.clear();
+                } catch (_) {}
+                html5QrCode = null;
+            }
+            if (cameraStream) {
+                try {
+                    cameraStream.getTracks().forEach((track) => track.stop());
+                } catch (_) {}
+                cameraStream = null;
+            }
+        }
+
+        async function startScanner(preferredCameraId = "") {
+            const readerEl = document.getElementById("reader");
+            const videoEl = document.getElementById("camera-video");
+            const placeholder = document.getElementById("camera-placeholder");
+            const laser = document.getElementById("laser");
+            const title = document.getElementById("placeholder-title");
+            const desc = document.getElementById("placeholder-desc");
+
+            try {
+                await stopScanner();
+                setScannerStatus("Iniciando cámara...", false);
+
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    const videoConstraints = preferredCameraId
+                        ? {
+                            deviceId: { exact: preferredCameraId },
+                            width: { ideal: 1920 },
+                            height: { ideal: 1080 }
+                        }
+                        : {
+                            facingMode: { ideal: currentFacingMode },
+                            width: { ideal: 1920 },
+                            height: { ideal: 1080 }
+                        };
+
+                    cameraStream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: videoConstraints
+                    });
+
+                    // Activar autoenfoque continuo si la lente trasera lo soporta
+                    const videoTrack = cameraStream.getVideoTracks()[0];
+                    if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+                        try {
+                            const caps = videoTrack.getCapabilities();
+                            if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+                                await videoTrack.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+                            }
+                        } catch (_) {}
+                    }
+
+                    if (readerEl) readerEl.classList.add("hidden");
+                    if (videoEl) {
+                        videoEl.srcObject = cameraStream;
+                        videoEl.classList.remove("hidden");
+                        await videoEl.play();
+                    }
+
+                    isScanning = true;
+                    if (placeholder) placeholder.classList.add("hidden");
+                    if (laser) {
+                        laser.classList.remove("hidden", "laser-captured");
+                    }
+                    setScannerStatus("Buscando EAN / SKU...", true);
+                    populateCameraDevices();
+
+                    if ("BarcodeDetector" in window && !nativeBarcodeDetector) {
+                        try {
+                            nativeBarcodeDetector = new BarcodeDetector({
+                                formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "qr_code"]
+                            });
+                        } catch (_) {}
+                    }
+
+                    if (!frameQrScanner && typeof Html5Qrcode !== "undefined") {
+                        try {
+                            frameQrScanner = new Html5Qrcode("reader-file-temp", { verbose: false });
+                        } catch (_) {}
+                    }
+
+                    scheduleNextFrameDecode();
+                    return;
+                }
+            } catch (_) {
+                // Fallback a Html5Qrcode directo si getUserMedia directo falla
+            }
+
+            if (typeof Html5Qrcode === "undefined") {
+                if (placeholder) placeholder.classList.remove("hidden");
+                if (title) title.textContent = "Lector no disponible";
+                if (desc) desc.textContent = "No se pudo abrir la cámara. Usa Subir Foto o teclado manual.";
+                setScannerStatus("Sin cámara", false);
+                return;
+            }
+
+            try {
+                if (videoEl) videoEl.classList.add("hidden");
+                if (readerEl) readerEl.classList.remove("hidden");
+
+                html5QrCode = new Html5Qrcode("reader", { verbose: false });
+                const cameraConfig = preferredCameraId
+                    ? { deviceId: { exact: preferredCameraId } }
+                    : { facingMode: currentFacingMode };
+
+                await html5QrCode.start(
+                    cameraConfig,
+                    {
+                        fps: 15,
+                        qrbox: (vw, vh) => ({
+                            width: Math.max(220, Math.floor(vw * 0.86)),
+                            height: Math.max(120, Math.floor(vh * 0.48))
+                        }),
+                        aspectRatio: 1.45,
+                        disableFlip: false
+                    },
+                    (decodedText, decodedResult) => {
+                        const fmt = decodedResult?.result?.format?.formatName || "EAN-13";
+                        handleBarcodeHit(decodedText, fmt);
+                    },
+                    () => {}
+                );
+
+                isScanning = true;
+                if (placeholder) placeholder.classList.add("hidden");
+                if (laser) {
+                    laser.classList.remove("hidden", "laser-captured");
+                }
+                setScannerStatus("Buscando EAN / SKU...", true);
+                populateCameraDevices();
+            } catch (_) {
+                if (placeholder) placeholder.classList.remove("hidden");
+                if (laser) laser.classList.add("hidden");
+                if (title) title.textContent = "Permiso de cámara requerido";
+                if (desc) desc.textContent = "Pulsa Encender Cámara o usa Subir Foto / teclado manual.";
+                setScannerStatus("En espera", false);
+            }
+        }
+
+        function scheduleNextFrameDecode() {
+            if (!isScanning) return;
+            scanLoopTimer = setTimeout(decodeCurrentVideoFrame, 210);
+        }
+
+        async function decodeCurrentVideoFrame() {
+            if (!isScanning) return;
+            const videoEl = document.getElementById("camera-video");
+            const canvasEl = document.getElementById("frame-capture-canvas");
+
+            if (!videoEl || !canvasEl || videoEl.readyState < 2 || !videoEl.videoWidth || isDecodingFrame) {
+                scheduleNextFrameDecode();
+                return;
+            }
+
+            isDecodingFrame = true;
+            try {
+                const vw = videoEl.videoWidth;
+                const vh = videoEl.videoHeight;
+
+                // Recortar la franja central donde pasa la línea láser para máxima velocidad y nitidez
+                const cropW = Math.floor(vw * 0.88);
+                const cropH = Math.floor(vh * 0.56);
+                const cropX = Math.floor((vw - cropW) / 2);
+                const cropY = Math.floor((vh - cropH) / 2);
+
+                canvasEl.width = cropW;
+                canvasEl.height = cropH;
+                const ctx = canvasEl.getContext("2d", { willReadFrequently: true });
+                ctx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+                // 1) Detección nativa instantánea (BarcodeDetector)
+                if (nativeBarcodeDetector) {
+                    try {
+                        const codes = await nativeBarcodeDetector.detect(canvasEl);
+                        if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+                            handleBarcodeHit(codes[0].rawValue, String(codes[0].format || "EAN-13").toUpperCase());
+                            return;
+                        }
+                    } catch (_) {}
+                }
+
+                // 2) Respaldo universal con Html5Qrcode sobre el fotograma recortado
+                if (frameQrScanner) {
+                    const blob = await new Promise((resolve) => canvasEl.toBlob(resolve, "image/jpeg", 0.88));
+                    if (blob) {
+                        const file = new File([blob], "scan_frame.jpg", { type: "image/jpeg" });
+                        const decodedText = await frameQrScanner.scanFile(file, false);
+                        if (decodedText) {
+                            handleBarcodeHit(decodedText, "EAN-13");
+                        }
+                    }
+                }
+            } catch (_) {
+                // No se detectó código en este fotograma; continuar escaneando
+            } finally {
+                isDecodingFrame = false;
+                scheduleNextFrameDecode();
+            }
+        }
+
+        function switchCamera() {
+            const selectEl = document.getElementById("camera-select");
+            if (selectEl && selectEl.value) {
+                startScanner(selectEl.value);
+            } else {
+                currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
+                startScanner();
+            }
+        }
+
+        window.startScanner = startScanner;
+        window.stopScanner = stopScanner;
+        window.switchCamera = switchCamera;
+
+        function populateCameraDevices() {
+            const selectEl = document.getElementById("camera-select");
+            const containerEl = document.getElementById("camera-selector-container");
+            if (!selectEl || !containerEl) return;
+
+            const enumeratePromise = (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)
+                ? navigator.mediaDevices.enumerateDevices().then((list) => list.filter((d) => d.kind === "videoinput").map((d) => ({ id: d.deviceId, label: d.label })))
+                : (typeof Html5Qrcode !== "undefined" ? Html5Qrcode.getCameras() : Promise.resolve([]));
+
+            enumeratePromise.then((cameras) => {
+                availableCameras = Array.isArray(cameras) ? cameras : [];
+                if (availableCameras.length <= 1) {
+                    containerEl.classList.add("hidden");
+                    return;
+                }
+                const activeTrackId = cameraStream?.getVideoTracks()?.[0]?.getSettings()?.deviceId || "";
+                selectEl.innerHTML = availableCameras.map((cam, idx) => {
+                    const label = cam.label || `Lente ${idx + 1}`;
+                    const selected = activeTrackId && cam.id === activeTrackId ? "selected" : "";
+                    return `<option value="${escapeHtml(cam.id)}" ${selected}>${escapeHtml(label)}</option>`;
+                }).join("");
+                containerEl.classList.remove("hidden");
+            }).catch(() => {
+                containerEl.classList.add("hidden");
+            });
+        }
+
+        function handleBarcodeHit(decodedText, formatName = "EAN-13") {
+            const normalized = normalizeScannedCode(decodedText);
+            if (!normalized) return;
+            const now = Date.now();
+
+            // Encender la luz láser en verde en cada captura válida
+            setLaserCapturedState(true);
+
+            if (normalized === liveDetectedCode && now - lastFrameTime < 1400) return;
+
+            liveDetectedCode = normalized;
+            liveDetectedFormat = formatName;
+            lastFrameTime = now;
+
+            const inputEl = document.getElementById("barcode-result");
+            if (inputEl) {
+                inputEl.value = normalized;
+                handleManualEanInput();
+                registerCurrentCodeInHistory(true);
+                playBeepSound();
+                showToast(`Capturado: ${normalized}`);
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(75); } catch (_) {}
+                }
+            }
+        }
+
+        function captureCurrentBarcode() {
+            const inputEl = document.getElementById("barcode-result");
+            const currentVal = normalizeScannedCode((inputEl && inputEl.value) || liveDetectedCode);
+            if (!currentVal) {
+                showToast("Apunta a un código de barras o escríbelo", true);
+                if (!isScanning) startScanner();
+                return;
+            }
+            setLaserCapturedState(true);
+            if (inputEl) inputEl.value = currentVal;
+            handleManualEanInput();
+            registerCurrentCodeInHistory(true);
+            playBeepSound();
+            showToast(`Capturado: ${currentVal}`);
         }
 
         async function stopScanner() {
