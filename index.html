@@ -1623,20 +1623,45 @@
             renderPreventasModalList();
             refreshHomeControlSummary();
 
-            const returnBase = window.location.href.split("?")[0];
-            const returnUrlWithContext = `${returnBase}?preventa=${encodeURIComponent(list[idx].preventaCode)}&preventaId=${encodeURIComponent(list[idx].id)}`;
+            let returnBase = "";
+            try {
+                if (window.location.href && /^https?:\/\//i.test(window.location.href)) {
+                    returnBase = window.location.href.split("?")[0];
+                }
+            } catch (_) {}
 
             const targetUrl = new URL(PELIKAN_APP_URL);
             targetUrl.searchParams.set("preventa", list[idx].preventaCode);
             targetUrl.searchParams.set("preventaId", list[idx].id);
             targetUrl.searchParams.set("user", getActiveUserName());
-            targetUrl.searchParams.set("returnUrl", returnUrlWithContext);
+            if (returnBase) {
+                const returnUrlWithContext = `${returnBase}?preventa=${encodeURIComponent(list[idx].preventaCode)}&preventaId=${encodeURIComponent(list[idx].id)}`;
+                targetUrl.searchParams.set("returnUrl", returnUrlWithContext);
+            }
 
-            const popup = window.open(targetUrl.toString(), "_blank");
-            if (!popup) {
-                window.location.href = targetUrl.toString();
-            } else {
-                showToast(`Abriendo PELIKAN para ${list[idx].preventaCode}...`, "info");
+            const finalHref = targetUrl.toString();
+            showToast(`Abriendo PELIKAN para ${list[idx].preventaCode}...`, "info");
+
+            let opened = null;
+            try {
+                opened = window.open(finalHref, "_blank");
+            } catch (_) {
+                opened = null;
+            }
+
+            if (!opened) {
+                try {
+                    const anchor = document.createElement("a");
+                    anchor.href = finalHref;
+                    anchor.target = "_blank";
+                    anchor.rel = "noopener noreferrer";
+                    anchor.style.display = "none";
+                    document.body.appendChild(anchor);
+                    anchor.click();
+                    document.body.removeChild(anchor);
+                } catch (_) {
+                    window.location.href = finalHref;
+                }
             }
         }
 
