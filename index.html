@@ -1695,7 +1695,6 @@
         function applyReturnedPelikanPayload(payload, urlHint = {}) {
             if (!payload || typeof payload !== "object") return false;
             const list = loadPreventas();
-            if (list.length === 0) return false;
 
             const cab = payload.cabecera && typeof payload.cabecera === "object" ? payload.cabecera : {};
             const cons = payload.consumidor && typeof payload.consumidor === "object" ? payload.consumidor : {};
@@ -1711,9 +1710,46 @@
                 idx = list.findIndex(x => String(x.preventaCode || "").toUpperCase() === targetPrevCode);
             }
             if (idx === -1) {
+                idx = list.findIndex(x => x.mode === "PELIKAN" && !String(x.invoiceNumber || "").trim());
+            }
+            if (idx === -1) {
                 idx = list.findIndex(x => x.mode === "PELIKAN");
             }
-            if (idx === -1) idx = 0;
+
+            // Si PELIKAN devuelve datos sin registro previo en ORUS, crear registro automático
+            if (idx === -1) {
+                const autoCode = targetPrevCode || String(payload.identificadorEnvio || "600PELIKAN").trim().toUpperCase();
+                list.unshift({
+                    id: targetId || ("prev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+                    preventaCode: autoCode,
+                    status: "preventa",
+                    mode: "PELIKAN",
+                    invoiceNumber: "",
+                    totalAmount: null,
+                    gar1: 0,
+                    gar3: 0,
+                    structuredItems: [],
+                    itemsText: "",
+                    category: "GAE",
+                    storePickupEnabled: false,
+                    storePickupDate: "",
+                    pelikanId: "",
+                    pelikanStore: "",
+                    pelikanCustomerName: "",
+                    pelikanCustomerDni: "",
+                    pelikanCustomerPhone: "",
+                    pelikanCustomerNotes: "",
+                    pelikanCustomerAddress: "",
+                    pelikanLocationNotes: "",
+                    pelikanServiceType: "STANDARD",
+                    pelikanDate: "",
+                    pelikanTimeSlot: "09:00 - 15:00 (MAÑANA)",
+                    pelikanServices: [{ type: "ENTREGA", detail: "" }],
+                    createdAt: getFormattedTimeES(),
+                    updatedAt: getFormattedTimeES()
+                });
+                idx = 0;
+            }
 
             const item = list[idx];
             const inv = String(cab.numeroFactura || payload.invoiceNumber || payload.factura || payload.numeroFactura || item.invoiceNumber || "").trim().toUpperCase();
@@ -1850,8 +1886,14 @@
 
         window.addEventListener("message", (event) => {
             if (!event || !event.data) return;
-            if ((event.data.type === "PELIKAN_DATA_READY" || event.data.type === "PELIKAN_OCR_RESULT" || event.data.type === "PELIKAN_DATA") && event.data.payload) {
-                applyReturnedPelikanPayload(event.data.payload);
+            if (event.data.type === "PELIKAN_DATA_READY" || event.data.type === "PELIKAN_OCR_RESULT" || event.data.type === "PELIKAN_DATA") {
+                let incoming = event.data.payload;
+                if (!incoming && typeof event.data.base64 === "string") {
+                    try {
+                        incoming = JSON.parse(decodeURIComponent(escape(atob(event.data.base64))));
+                    } catch (_) {}
+                }
+                if (incoming) applyReturnedPelikanPayload(incoming);
             } else if (event.data.source === "PELIKAN_WORTEN_CANARIAS" || event.data.identificadorEnvio || event.data.pelikanId || event.data.cabecera) {
                 applyReturnedPelikanPayload(event.data);
             }
@@ -2055,7 +2097,13 @@
                     const statusPelikan = isPelikanUnclosed(item) ? "NO CERRADO (FALTA FACTURA)" : "CERRADO";
                     out.push(`     PELIKAN   : ID=${item.pelikanId || "-"} | SERVICIO=${item.pelikanServiceType || "STANDARD"} | FECHA=${item.pelikanDate || "-"} | FRANJA=${item.pelikanTimeSlot || "-"} | ESTADO=${statusPelikan}`);
                     out.push(`     CONSUMIDOR: NOMBRE=${item.pelikanCustomerName || "-"} | DNI/NIE=${item.pelikanCustomerDni || "-"} | TEL=${item.pelikanCustomerPhone || "-"}`);
+                    if (item.pelikanCustomerNotes) {
+                        out.push(`     NOTAS_CONS: ${item.pelikanCustomerNotes}`);
+                    }
                     out.push(`     DIRECCION : ${item.pelikanCustomerAddress || "-"}`);
+                    if (item.pelikanLocationNotes) {
+                        out.push(`     NOTAS_UBIC: ${item.pelikanLocationNotes}`);
+                    }
                     if (Array.isArray(item.pelikanServices)) {
                         item.pelikanServices.forEach(srv => {
                             if (srv && (srv.detail || srv.type)) {
@@ -2207,6 +2255,18 @@
                         if (addressLineMatch) {
                             const cAddr = addressLineMatch[1].trim();
                             current.pelikanCustomerAddress = cAddr === "-" ? "" : cAddr;
+                            continue;
+                        }
+
+                        const notesConsMatch = line.match(/^NOTAS_CONS\s*:\s*(.+)$/i);
+                        if (notesConsMatch) {
+                            current.pelikanCustomerNotes = notesConsMatch[1].trim();
+                            continue;
+                        }
+
+                        const notesUbicMatch = line.match(/^NOTAS_UBIC\s*:\s*(.+)$/i);
+                        if (notesUbicMatch) {
+                            current.pelikanLocationNotes = notesUbicMatch[1].trim();
                             continue;
                         }
 
