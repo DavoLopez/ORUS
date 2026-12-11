@@ -618,4 +618,71 @@
                 }
             }
         }
-// ... existing code ... -->
+
+        function captureCurrentBarcode() {
+            const inputEl = document.getElementById("barcode-result");
+            const currentVal = normalizeScannedCode((inputEl && inputEl.value) || liveDetectedCode);
+            if (!currentVal) {
+                showToast("Apunta a un código de barras o escríbelo", true);
+                if (!isScanning) startScanner();
+                return;
+            }
+            if (inputEl) inputEl.value = currentVal;
+            handleManualEanInput();
+            registerCurrentCodeInHistory(true);
+            playBeepSound();
+        }
+
+        async function scanFromImageFile(event) {
+            const file = event && event.target && event.target.files && event.target.files[0];
+            if (!file) return;
+            if (typeof Html5Qrcode === "undefined") {
+                showToast("Lector de imágenes no disponible", true);
+                return;
+            }
+            try {
+                const fileScanner = new Html5Qrcode("reader-file-temp", { verbose: false });
+                const decodedText = await fileScanner.scanFile(file, true);
+                await fileScanner.clear();
+                handleBarcodeHit(decodedText, "IMAGEN");
+                registerCurrentCodeInHistory(true);
+                showToast("Código leído desde imagen");
+            } catch (_) {
+                showToast("No se detectó código de barras en la foto", true);
+            } finally {
+                event.target.value = "";
+            }
+        }
+
+        function bootOrusAutoCamera() {
+            if (typeof initOrusApp === "function") {
+                try { initOrusApp(); } catch (_) {}
+            }
+            // Arranque automático de la cámara al abrir la app
+            setTimeout(() => {
+                if (!isScanning) {
+                    startScanner();
+                }
+            }, 180);
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", bootOrusAutoCamera);
+        } else {
+            bootOrusAutoCamera();
+        }
+
+        window.addEventListener("load", () => {
+            if (!isScanning) {
+                startScanner();
+            }
+        });
+
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden && !isScanning) {
+                startScanner();
+            }
+        });
+    </script>
+</body>
+</html>
