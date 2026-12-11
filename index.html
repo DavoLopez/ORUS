@@ -1572,9 +1572,9 @@
                         <button
                             type="button"
                             onclick="saveInlinePreventaChanges('${escapeHtml(item.id)}')"
-                            class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-md shadow-emerald-600/20"
+                            class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-md shadow-emerald-600/20"
                         >
-                            Guardar Cambios
+                            Guardar
                         </button>
                     </div>
                 </div>
@@ -1721,11 +1721,12 @@
 
             list[idx] = updated;
             savePreventas(list);
-            expandedPreventaEditorId = null;
+            expandedPreventaEditorId = list[idx].id;
+            setInlineView("list");
             renderPreventasModalList();
             refreshHomeControlSummary();
             playBeep();
-            showToast(`Cambios guardados en ${list[idx].preventaCode}`, "success");
+            showToast(`Datos WDS cargados en ${list[idx].preventaCode}. Pulsa Guardar para confirmar`, "success");
             return true;
         }
 
