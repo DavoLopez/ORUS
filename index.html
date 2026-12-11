@@ -1099,61 +1099,7 @@
                                     ${modeBadge}
                                     ${catBadge}
                                 </div>
-
-                                ${hasSummaryData ? `
-                                    <div class="mt-2 p-2 rounded-lg bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px] text-slate-300">
-                                        ${itemsSummary ? `
-                                            <p class="leading-snug break-words">
-                                                <span class="text-slate-400 font-semibold">Ítems:</span>
-                                                <span class="text-slate-100 font-medium">${escapeHtml(itemsSummary)}</span>
-                                            </p>
-                                        ` : ""}
-                                        ${(item.gar1 > 0 || item.gar3 > 0) ? `
-                                            <p class="leading-snug">
-                                                <span class="text-slate-400 font-semibold">Garantías:</span>
-                                                ${item.gar1 > 0 ? `<span class="text-teal-300 font-bold">${item.gar1}× 1 Año</span>` : ""}
-                                                ${item.gar1 > 0 && item.gar3 > 0 ? ` • ` : ""}
-                                                ${item.gar3 > 0 ? `<span class="text-cyan-300 font-bold">${item.gar3}× 3 Años</span>` : ""}
-                                            </p>
-                                        ` : ""}
-                                        ${item.mode === "VENTA_DIRECTA" && item.storePickupEnabled ? `
-                                            <p class="leading-snug text-emerald-300 font-semibold">
-                                                Recogida en tienda: ${escapeHtml(item.storePickupDate || "Fecha pendiente")}
-                                            </p>
-                                        ` : ""}
-                                        ${item.mode === "PELIKAN" ? `
-                                            <p class="leading-snug">
-                                                <span class="text-sky-300 font-semibold">Pelikan:</span>
-                                                <span class="font-mono font-bold text-white">${escapeHtml(item.pelikanId || "Sin ID")}</span>
-                                                • ${escapeHtml(item.pelikanServiceType || "STANDARD")}
-                                                ${item.pelikanDate ? ` • ${escapeHtml(item.pelikanDate)}` : ""}
-                                                ${item.pelikanTimeSlot ? ` (${escapeHtml(item.pelikanTimeSlot)})` : ""}
-                                            </p>
-                                            ${(item.pelikanCustomerName || item.pelikanCustomerDni || item.pelikanCustomerPhone || item.pelikanCustomerAddress) ? `
-                                                <p class="leading-snug text-slate-200">
-                                                    <span class="text-sky-300 font-semibold">Consumidor:</span>
-                                                    <span>${escapeHtml(item.pelikanCustomerName || "—")}</span>
-                                                    ${item.pelikanCustomerDni ? `<span class="font-mono text-amber-300"> • ${escapeHtml(item.pelikanCustomerDni)}</span>` : ""}
-                                                    ${item.pelikanCustomerPhone ? `<span class="font-mono text-emerald-300"> • Tel: ${escapeHtml(item.pelikanCustomerPhone)}</span>` : ""}
-                                                </p>
-                                                ${item.pelikanCustomerAddress ? `
-                                                    <p class="leading-snug text-slate-300 break-words">
-                                                        <span class="text-sky-300 font-semibold">Dirección:</span>
-                                                        <span>${escapeHtml(item.pelikanCustomerAddress)}</span>
-                                                    </p>
-                                                ` : ""}
-                                            ` : ""}
-                                            ${pelikanRowsSummary.length > 0 ? `
-                                                <p class="leading-snug text-slate-300 break-words">
-                                                    <span class="text-sky-400 font-semibold">Detalle Pelikan:</span>
-                                                    ${escapeHtml(pelikanRowsSummary.map(r => `[${r.type}] ${r.detail}`).join(" | "))}
-                                                </p>
-                                            ` : ""}
-                                        ` : ""}
-                                    </div>
-                                ` : ""}
-
-                                <p class="text-[11px] text-slate-400 font-mono mt-1.5 truncate">
+                                <p class="text-[11px] text-slate-400 font-mono mt-1 truncate">
                                     Preventa: ${escapeHtml(item.preventaCode)} • ${escapeHtml(item.createdAt)}
                                 </p>
                             </div>
@@ -1162,9 +1108,9 @@
                                     type="button"
                                     onclick="toggleInlinePreventaEditor('${escapeHtml(item.id)}')"
                                     title="Editar datos de la preventa / factura en ORUS"
-                                    class="px-2 py-1.5 rounded-lg ${expandedPreventaEditorId === item.id ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700"} border font-extrabold text-[11px] transition-all"
+                                    class="px-2.5 py-1.5 rounded-lg ${expandedPreventaEditorId === item.id ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700"} border font-extrabold text-[11px] transition-all"
                                 >
-                                    Editar
+                                    ${expandedPreventaEditorId === item.id ? "Cerrar Edición" : "Editar"}
                                 </button>
                                 <button
                                     type="button"
@@ -1187,6 +1133,74 @@
                                 </button>
                             </div>
                         </div>
+
+                        <!-- CAMPO 1: RESUMEN ORGANIZADO (SIEMPRE VISIBLE A ANCHO COMPLETO) -->
+                        ${hasSummaryData ? `
+                            <div class="w-full p-2.5 sm:p-3 rounded-xl bg-slate-900/95 border border-slate-800 flex flex-col gap-1.5 text-xs text-slate-300">
+                                ${item.mode === "PELIKAN" ? `
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-sky-400 font-extrabold uppercase text-[11px]">ID Envío:</span>
+                                            <span class="font-mono font-black text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded">${escapeHtml(item.pelikanId || "Sin ID")}</span>
+                                            <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-200 font-bold text-[11px]">${escapeHtml(item.pelikanServiceType || "STANDARD")}</span>
+                                        </div>
+                                        <span class="text-[11px] font-mono text-slate-300">
+                                            ${escapeHtml(item.pelikanDate || "Sin fecha")}${item.pelikanTimeSlot ? ` • ${escapeHtml(item.pelikanTimeSlot)}` : ""}
+                                        </span>
+                                    </div>
+                                    ${(item.pelikanCustomerName || item.pelikanCustomerDni || item.pelikanCustomerPhone || item.pelikanCustomerAddress) ? `
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] bg-slate-950/70 p-2 rounded-lg border border-slate-800/70">
+                                            <p class="leading-snug text-slate-200">
+                                                <span class="text-sky-300 font-semibold">Consumidor:</span>
+                                                <span class="font-bold text-white">${escapeHtml(item.pelikanCustomerName || "—")}</span>
+                                            </p>
+                                            <p class="leading-snug text-slate-200 sm:text-right">
+                                                ${item.pelikanCustomerDni ? `<span class="font-mono text-amber-300 font-semibold">DNI/NIE: ${escapeHtml(item.pelikanCustomerDni)}</span>` : ""}
+                                                ${item.pelikanCustomerDni && item.pelikanCustomerPhone ? ` • ` : ""}
+                                                ${item.pelikanCustomerPhone ? `<span class="font-mono text-emerald-300 font-semibold">Tel: ${escapeHtml(item.pelikanCustomerPhone)}</span>` : ""}
+                                            </p>
+                                            ${item.pelikanCustomerAddress ? `
+                                                <p class="sm:col-span-2 leading-snug text-slate-300 break-words pt-0.5 border-t border-slate-800/60">
+                                                    <span class="text-sky-300 font-semibold">Dirección:</span>
+                                                    <span>${escapeHtml(item.pelikanCustomerAddress)}</span>
+                                                </p>
+                                            ` : ""}
+                                        </div>
+                                    ` : ""}
+                                    ${pelikanRowsSummary.length > 0 ? `
+                                        <div class="flex flex-col gap-1 pt-0.5">
+                                            ${pelikanRowsSummary.map(r => `
+                                                <div class="text-[11px] leading-snug flex items-start gap-1.5 bg-slate-950/50 px-2 py-1 rounded border border-slate-800/60">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${r.type === "RECOGIDA" ? "bg-purple-500/20 text-purple-300" : r.type === "PLAN RENOVE" ? "bg-teal-500/20 text-teal-300" : "bg-sky-500/20 text-sky-300"}">${escapeHtml(r.type)}</span>
+                                                    <span class="text-slate-100 break-words">${escapeHtml(r.detail)}</span>
+                                                </div>
+                                            `).join("")}
+                                        </div>
+                                    ` : ""}
+                                ` : ""}
+                                ${itemsSummary ? `
+                                    <p class="leading-snug break-words text-[11px]">
+                                        <span class="text-slate-400 font-semibold">Ítems:</span>
+                                        <span class="text-slate-100 font-medium">${escapeHtml(itemsSummary)}</span>
+                                    </p>
+                                ` : ""}
+                                ${(item.gar1 > 0 || item.gar3 > 0) ? `
+                                    <p class="leading-snug text-[11px]">
+                                        <span class="text-slate-400 font-semibold">Garantías:</span>
+                                        ${item.gar1 > 0 ? `<span class="text-teal-300 font-bold">${item.gar1}× 1 Año</span>` : ""}
+                                        ${item.gar1 > 0 && item.gar3 > 0 ? ` • ` : ""}
+                                        ${item.gar3 > 0 ? `<span class="text-cyan-300 font-bold">${item.gar3}× 3 Años</span>` : ""}
+                                    </p>
+                                ` : ""}
+                                ${item.mode === "VENTA_DIRECTA" && item.storePickupEnabled ? `
+                                    <p class="leading-snug text-[11px] text-emerald-300 font-semibold">
+                                        Recogida en tienda: ${escapeHtml(item.storePickupDate || "Fecha pendiente")}
+                                    </p>
+                                ` : ""}
+                            </div>
+                        ` : ""}
+
+                        <!-- CAMPO 2: PANEL DE EDICIÓN (OCULTO HASTA PULSAR "EDITAR") -->
                         ${expandedPreventaEditorId === item.id ? renderInlinePreventaEditor(item) : ""}
                     </div>
                 `;
@@ -1593,7 +1607,161 @@
             renderPreventasModalList();
             refreshHomeControlSummary();
             playBeep();
-            showToast(`Datos de PELIKAN cargados en ${list[idx].preventaCode}`, "success");
+            showToast(`Cambios guardados en ${list[idx].preventaCode}`, "success");
+            return true;
+        }
+
+        function invokePelikanApp(id) {
+            const list = loadPreventas();
+            const idx = list.findIndex(x => x.id === id);
+            if (idx === -1) return;
+
+            activePelikanPreventaId = id;
+            list[idx].mode = "PELIKAN";
+            list[idx].updatedAt = getFormattedTimeES();
+            savePreventas(list);
+            renderPreventasModalList();
+            refreshHomeControlSummary();
+
+            const returnBase = window.location.href.split("?")[0];
+            const returnUrlWithContext = `${returnBase}?preventa=${encodeURIComponent(list[idx].preventaCode)}&preventaId=${encodeURIComponent(list[idx].id)}`;
+
+            const targetUrl = new URL(PELIKAN_APP_URL);
+            targetUrl.searchParams.set("preventa", list[idx].preventaCode);
+            targetUrl.searchParams.set("preventaId", list[idx].id);
+            targetUrl.searchParams.set("user", getActiveUserName());
+            targetUrl.searchParams.set("returnUrl", returnUrlWithContext);
+
+            const popup = window.open(targetUrl.toString(), "_blank");
+            if (!popup) {
+                window.location.href = targetUrl.toString();
+            } else {
+                showToast(`Abriendo PELIKAN para ${list[idx].preventaCode}...`, "info");
+            }
+        }
+
+        function normalizePelikanDateToEs(rawDate) {
+            const val = String(rawDate || "").trim();
+            if (!val) return "";
+            const isoMatch = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+            return val;
+        }
+
+        function applyReturnedPelikanPayload(payload, urlHint = {}) {
+            if (!payload || typeof payload !== "object") return false;
+            const list = loadPreventas();
+            if (list.length === 0) return false;
+
+            const cab = payload.cabecera && typeof payload.cabecera === "object" ? payload.cabecera : {};
+            const cons = payload.consumidor && typeof payload.consumidor === "object" ? payload.consumidor : {};
+            const ubic = payload.ubicacion && typeof payload.ubicacion === "object" ? payload.ubicacion : {};
+            const serv = payload.servicios && typeof payload.servicios === "object" ? payload.servicios : {};
+
+            const targetId = payload.preventaId || urlHint.preventaId || activePelikanPreventaId;
+            const targetPrevCode = String(payload.preventa || payload.preventaCode || urlHint.preventa || "").trim().toUpperCase();
+
+            let idx = -1;
+            if (targetId) idx = list.findIndex(x => x.id === targetId);
+            if (idx === -1 && targetPrevCode) {
+                idx = list.findIndex(x => String(x.preventaCode || "").toUpperCase() === targetPrevCode);
+            }
+            if (idx === -1) {
+                idx = list.findIndex(x => x.mode === "PELIKAN");
+            }
+            if (idx === -1) idx = 0;
+
+            const item = list[idx];
+            const inv = String(cab.numeroFactura || payload.invoiceNumber || payload.factura || payload.numeroFactura || item.invoiceNumber || "").trim().toUpperCase();
+            const pelikanId = String(payload.identificadorEnvio || payload.pelikanId || payload.idEnvio || item.pelikanId || "").trim().toUpperCase();
+            const srvTypeRaw = String(cab.tipoServicio || payload.pelikanServiceType || payload.tipoServicio || item.pelikanServiceType || "STANDARD").trim().toUpperCase();
+            const pelikanServiceType = srvTypeRaw === "EXPRESS" ? "EXPRESS" : "STANDARD";
+            const pelikanDate = normalizePelikanDateToEs(cab.fechaPrevista || payload.pelikanDate || payload.fecha || item.pelikanDate || "");
+            const pelikanTimeSlot = String(cab.franjaHoraria || payload.pelikanTimeSlot || payload.franja || item.pelikanTimeSlot || "09:00 - 15:00 (MAÑANA)").trim();
+
+            const pelikanCustomerName = String(cons.nombre || payload.pelikanCustomerName || payload.nombre || item.pelikanCustomerName || "").trim().toUpperCase();
+            const pelikanCustomerDni = String(cons.dniNie || payload.pelikanCustomerDni || payload.dni || payload.dniNie || item.pelikanCustomerDni || "").trim().toUpperCase();
+            const pelikanCustomerPhone = String(cons.telefonos || payload.pelikanCustomerPhone || payload.telefono || payload.telefonos || item.pelikanCustomerPhone || "").trim();
+            const pelikanCustomerAddress = String(ubic.direccion || payload.pelikanCustomerAddress || payload.direccion || item.pelikanCustomerAddress || "").trim().toUpperCase();
+
+            const services = [];
+            const structuredItemsFromPelikan = [];
+            const itemTextsFromPelikan = [];
+
+            if (Array.isArray(serv.entregas)) {
+                serv.entregas.forEach(ent => {
+                    if (!ent || typeof ent !== "object") return;
+                    const cod = String(ent.tiendaCodigo || "").trim();
+                    const tNom = String(ent.tiendaNombre || "").trim().toUpperCase();
+                    const sku = String(ent.sku || "").trim();
+                    const prod = String(ent.producto || "").trim().toUpperCase();
+                    const originStr = cod ? `(${cod}) ${tNom}`.trim() : tNom;
+                    const detailParts = [originStr, sku, prod].filter(Boolean);
+                    if (detailParts.length > 0) {
+                        services.push({ type: "ENTREGA", detail: detailParts.join(" / ") });
+                    }
+                    if (sku || prod) {
+                        structuredItemsFromPelikan.push({ ean: sku, article: prod, price: "" });
+                        itemTextsFromPelikan.push([sku, prod].filter(Boolean).join(" • "));
+                    }
+                });
+            }
+
+            if (serv.recogida && /RAEE/i.test(String(serv.recogida))) {
+                services.push({ type: "RECOGIDA", detail: "RAEE" });
+            }
+
+            if (serv.planRenove && String(serv.planRenove).trim()) {
+                services.push({ type: "PLAN RENOVE", detail: String(serv.planRenove).trim().toUpperCase() });
+            }
+
+            if (services.length === 0 && Array.isArray(payload.pelikanServices)) {
+                payload.pelikanServices.forEach(s => {
+                    if (s && (s.type || s.detail)) {
+                        const t = String(s.type || "ENTREGA").trim().toUpperCase();
+                        let d = String(s.detail || "").trim();
+                        if (t === "RECOGIDA" && /RAEE/i.test(d)) d = "RAEE";
+                        if (d) services.push({ type: t, detail: d });
+                    }
+                });
+            }
+
+            const combinedItemsText = itemTextsFromPelikan.length > 0
+                ? itemTextsFromPelikan.join(" | ")
+                : item.itemsText;
+
+            const detectedCategory = itemTextsFromPelikan.length > 0
+                ? classifyItemText(itemTextsFromPelikan.join(" "))
+                : item.category;
+
+            list[idx] = {
+                ...item,
+                mode: "PELIKAN",
+                status: inv ? "factura" : item.status,
+                invoiceNumber: inv,
+                category: detectedCategory,
+                itemsText: combinedItemsText,
+                structuredItems: structuredItemsFromPelikan.length > 0 ? structuredItemsFromPelikan : item.structuredItems,
+                pelikanId,
+                pelikanServiceType,
+                pelikanDate,
+                pelikanTimeSlot,
+                pelikanCustomerName,
+                pelikanCustomerDni,
+                pelikanCustomerPhone,
+                pelikanCustomerAddress,
+                pelikanServices: services.length > 0 ? services : item.pelikanServices,
+                updatedAt: getFormattedTimeES()
+            };
+
+            savePreventas(list);
+            // Mantener cerrado el editor por defecto: solo mostrar el resumen organizado
+            expandedPreventaEditorId = null;
+            setInlineView("list");
+            renderPreventasModalList();
+            refreshHomeControlSummary();
+            playBeep();
+            showToast(`Datos de PELIKAN recibidos en ${list[idx].preventaCode}`, "success");
             return true;
         }
 
